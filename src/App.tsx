@@ -316,6 +316,7 @@ export default function App() {
               ...s,
               fullName,
               commitment: { ...s.commitment, studentFullName: fullName },
+              syncRevision: (s.syncRevision ?? 0) + 1,
             }
           : s
       ),
@@ -514,6 +515,7 @@ export default function App() {
               : s.signals.recentPhrases,
             hasSensitiveAlert: s.signals.hasSensitiveAlert || res.nhay_cam,
           },
+          syncRevision: (s.syncRevision ?? 0) + 1,
         };
       }),
     }));
