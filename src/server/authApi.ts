@@ -1341,12 +1341,18 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       for (const incoming of incomingStudents) {
         let student = incoming;
         const current = existingStudentById.get(student.id);
+        const incomingRevision = studentSyncRevision(student);
+        const existingRevision = studentSyncRevision(current);
         if (
           current &&
-          studentSyncRevision(student) < studentSyncRevision(current)
+          (incomingRevision < existingRevision ||
+            (existingRevision > 0 && incomingRevision === existingRevision))
         ) {
           // Tab/thiết bị chưa cập nhật gửi lên bản ghi cũ hơn: giữ nguyên dữ
-          // liệu hiện có thay vì ghi đè các thay đổi mới.
+          // liệu hiện có thay vì ghi đè các thay đổi mới. Bản ghi có cùng số
+          // hiệu với máy chủ cũng bị bỏ qua: thao tác thật luôn tăng
+          // `syncRevision` ở máy khách, còn bản gửi trùng số hiệu chỉ là vòng
+          // lặp của tab cũ (tự biên soạn lại hồ sơ rồi đẩy lên mãi).
           continue;
         }
         if (account.role === "student") {
