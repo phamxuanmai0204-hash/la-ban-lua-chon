@@ -793,7 +793,9 @@ export const CommitForm: React.FC<CommitFormProps> = ({
               </p>
               <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700" />
               <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-                {commitment.studentConfirmedAt || "Chưa xác nhận điện tử"}
+                {commitment.studentConfirmedAt
+                  ? `Đã xác nhận điện tử · ${commitment.studentConfirmedAt}`
+                  : "Chưa xác nhận điện tử"}
               </p>
             </div>
             <div className="p-3.5 rounded-lg bg-white dark:bg-[#17222C] border border-slate-200/80 dark:border-slate-800 text-center space-y-2">
