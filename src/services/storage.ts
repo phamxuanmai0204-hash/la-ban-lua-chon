@@ -229,6 +229,10 @@ function migrateStudent(item: unknown): Student {
     completedSteps: Array.isArray(s.completedSteps)
       ? (s.completedSteps as Student["completedSteps"])
       : [],
+    syncRevision:
+      typeof s.syncRevision === "number" && Number.isFinite(s.syncRevision)
+        ? s.syncRevision
+        : 0,
     shareWithParent: asBoolean(s.shareWithParent, base.shareWithParent),
     privacyConsentAccepted: asBoolean(
       s.privacyConsentAccepted,

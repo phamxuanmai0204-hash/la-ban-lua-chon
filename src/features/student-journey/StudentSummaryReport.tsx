@@ -51,6 +51,18 @@ export const StudentSummaryReport: React.FC<StudentSummaryReportProps> = ({
         </span>
       </div>
 
+      {summary.aiNarrative && (
+        <div className="p-4 rounded-xl bg-[#EFCFE3]/35 dark:bg-[#EFCFE3]/10 border border-[#EA9AB2] dark:border-[#EA9AB2]/50 space-y-2 text-sm">
+          <p className="text-xs font-bold text-[#4A1A2C] dark:text-[#EFCFE3] flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            Tổng hợp tổng thể do AI biên soạn
+          </p>
+          <p className="leading-relaxed whitespace-pre-line text-slate-800 dark:text-slate-100">
+            {summary.aiNarrative}
+          </p>
+        </div>
+      )}
+
       <div className="p-4 rounded-xl bg-[#FAFBFD] dark:bg-[#0F171E] border border-slate-200/80 dark:border-slate-800 space-y-1.5 text-sm">
         <p className="text-xs font-bold text-[#133C42] dark:text-[#B3DEE2]">
           (a) Định danh &amp; lớp

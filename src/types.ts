@@ -298,6 +298,8 @@ export interface StudentSummary {
     camKet: string;
   };
   aiInteraction: string;
+  /** Bản tổng hợp tổng thể do AI biên soạn, giữ nguyên qua các lần biên soạn lại. */
+  aiNarrative?: string;
   readiness: string;
   sendStatus: string;
 }
@@ -323,6 +325,12 @@ export interface Student {
   assessment: Assessment;
   /** Hồ sơ tổng hợp 6 phần do AI biên soạn khi hoàn thành 5 bước */
   summary?: StudentSummary;
+  /**
+   * Số hiệu phiên bản dữ liệu của hồ sơ, tăng dần sau mỗi thay đổi do người
+   * dùng thực hiện. Dùng để máy chủ và các thiết bị khác loại bỏ bản ghi cũ
+   * (mở từ tab/thiết bị chưa cập nhật) thay vì ghi đè thay đổi mới hơn.
+   */
+  syncRevision?: number;
 }
 
 /**

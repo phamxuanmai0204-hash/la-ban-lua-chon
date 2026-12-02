@@ -241,10 +241,12 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
     onUpdateStudent(
       (latest) => {
         if (!allStepsCompleted(latest)) return latest;
+        const rebuilt = buildStudentSummary(latest, aiMessages, experiences);
+        const narrative = latest.summary?.aiNarrative;
         return {
           ...latest,
           currentStep: "CAM KẾT",
-          summary: buildStudentSummary(latest, aiMessages, experiences),
+          summary: narrative ? { ...rebuilt, aiNarrative: narrative } : rebuilt,
         };
       },
       student.id

@@ -51,6 +51,17 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PIN_PATTERN = /^\d{4}$/;
 
 /**
+ * Số hiệu phiên bản dữ liệu hồ sơ học sinh. Bản ghi không có số hiệu được coi
+ * là phiên bản 0 (dữ liệu cũ trước khi bật cơ chế chống ghi đè).
+ */
+function studentSyncRevision(student: Student | undefined): number {
+  const revision = student?.syncRevision;
+  return typeof revision === "number" && Number.isFinite(revision)
+    ? revision
+    : 0;
+}
+
+/**
  * Phạm vi hiện tại chỉ có MỘT lớp 9 với MỘT giáo viên chủ nhiệm duy nhất.
  * Tài khoản này được tạo sẵn mỗi lần máy chủ khởi động, không cho tự đăng ký.
  */
@@ -1291,6 +1302,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
               ...current.student.commitment,
               parentConfirmedAt,
             },
+            syncRevision: studentSyncRevision(current.student) + 1,
           },
         });
       }
@@ -1321,16 +1333,23 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       // Thiết bị cũ có thể gửi lên bản ghi chưa kịp nhận xác nhận điện tử/hồ sơ
       // tổng hợp. Với chính tài khoản học sinh, giữ lại các mốc đã có trên máy
       // chủ khi lựa chọn không đổi để nút xác nhận không bị "mất" sau đồng bộ.
-      const existingStudentRecords =
-        account.role === "student" ? await recordsStore.read() : [];
+      const existingStudentRecords = await recordsStore.read();
       const existingStudentById = new Map(
         existingStudentRecords.map((record) => [record.studentId, record.student])
       );
       const recordsToWrite: StoredStudentRecord[] = [];
       for (const incoming of incomingStudents) {
         let student = incoming;
+        const current = existingStudentById.get(student.id);
+        if (
+          current &&
+          studentSyncRevision(student) < studentSyncRevision(current)
+        ) {
+          // Tab/thiết bị chưa cập nhật gửi lên bản ghi cũ hơn: giữ nguyên dữ
+          // liệu hiện có thay vì ghi đè các thay đổi mới.
+          continue;
+        }
         if (account.role === "student") {
-          const current = existingStudentById.get(student.id);
           const sameChoice = Boolean(
             current?.commitment &&
               student.commitment &&
@@ -1384,6 +1403,16 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
             student = { ...student, summary: current.summary };
           }
         }
+        // Mỗi lần ghi được chấp nhận đều tăng số hiệu phiên bản để các thiết
+        // bị khác nhận ra bản mới và các bản ghi cũ không thể ghi đè.
+        student = {
+          ...student,
+          syncRevision:
+            Math.max(
+              studentSyncRevision(student),
+              studentSyncRevision(current)
+            ) + 1,
+        };
         const accountId = student.id.slice("acc:".length);
         const studentAccount = accountById.get(accountId);
         recordsToWrite.push({

@@ -273,18 +273,29 @@ export default function App() {
 
   const handleUpdateStudent = useCallback<StudentUpdateHandler>(
     (update, studentId) => {
+      const withRevision = (previous: Student, next: Student): Student =>
+        next === previous
+          ? previous
+          : {
+              ...next,
+              syncRevision:
+                Math.max(
+                  previous.syncRevision ?? 0,
+                  next.syncRevision ?? 0
+                ) + 1,
+            };
       setAppState((prev) => {
         if (typeof update === "function") {
           if (!studentId) return prev;
           const students = prev.students.map((s) =>
-            s.id === studentId ? update(s) : s
+            s.id === studentId ? withRevision(s, update(s)) : s
           );
           return { ...prev, students };
         }
         return {
           ...prev,
           students: prev.students.map((s) =>
-            s.id === update.id ? update : s
+            s.id === update.id ? withRevision(s, update) : s
           ),
         };
       });

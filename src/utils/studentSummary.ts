@@ -414,7 +414,10 @@ export function buildStudentSummary(
             ? `Hạn chốt: ${student.commitment.deadlineDate}`
             : "",
           student.commitment.reasonInOwnWords
-            ? `Lý do bằng lời của em: ${truncate(student.commitment.reasonInOwnWords)}`
+            ? `Thư gửi chính mình: ${truncate(
+                student.commitment.reasonInOwnWords,
+                320
+              )}`
             : "",
         ],
         "Chưa chốt phương án."
@@ -424,6 +427,12 @@ export function buildStudentSummary(
           actionPlan.length > 0
             ? `Kế hoạch ngắn hạn: ${actionPlan.join("; ")}`
             : "Chưa có việc nào trong kế hoạch ngắn hạn",
+          student.commitment.preMortemNote
+            ? `Chuẩn bị tâm thế (pre-mortem): ${truncate(
+                student.commitment.preMortemNote,
+                320
+              )}`
+            : "",
           confirmations,
         ],
         "Chưa có kế hoạch cam kết."

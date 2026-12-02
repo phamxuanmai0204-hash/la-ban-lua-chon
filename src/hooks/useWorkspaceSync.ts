@@ -96,6 +96,19 @@ interface MergeOptions<T> {
   allowDelete?: boolean;
   /** Giữ bản local khi bản remote rõ ràng cũ hơn (vd. mất kết quả trắc nghiệm). */
   keepLocal?: (localItem: T, remoteItem: T) => boolean;
+  /**
+   * So sánh `syncRevision` trước tiên: bản có số hiệu cao hơn là bản mới hơn.
+   * Nhờ vậy một tab/thiết bị chưa cập nhật không thể ghi đè thay đổi mới.
+   */
+  useRevision?: boolean;
+}
+
+function revisionOf(value: unknown): number {
+  const revision = (value as { syncRevision?: unknown } | null | undefined)
+    ?.syncRevision;
+  return typeof revision === "number" && Number.isFinite(revision)
+    ? revision
+    : 0;
 }
 
 /**
@@ -131,6 +144,27 @@ function mergeEntities<T extends { id: string }>(
       synced.set(id, remoteSerialized);
       continue;
     }
+    if (options.keepLocal?.(localItem, remoteItem)) {
+      // Giữ bản local; xoá baseline để lần push kế tiếp đẩy bản local lên.
+      synced.delete(id);
+      continue;
+    }
+    if (options.useRevision) {
+      const localRevision = revisionOf(localItem);
+      const remoteRevision = revisionOf(remoteItem);
+      if (remoteRevision > localRevision) {
+        // Máy chủ có bản mới hơn: nhận để hồ sơ không bị kéo về trạng thái cũ.
+        merged.set(id, remoteItem);
+        synced.set(id, remoteSerialized);
+        changed = true;
+        continue;
+      }
+      if (localRevision > remoteRevision) {
+        // Local mới hơn bản máy chủ trả về: giữ local và đẩy lại ở lần push sau.
+        synced.delete(id);
+        continue;
+      }
+    }
     if (trustedIds?.has(id)) {
       // Vừa push nhưng phản hồi máy chủ chưa có bản mới (đọc trễ/cũ):
       // giữ bản local và xoá baseline để lần push sau gửi lại.
@@ -140,11 +174,6 @@ function mergeEntities<T extends { id: string }>(
     const pendingLocal = localSerialized !== synced.get(id);
     if (!initial && pendingLocal) {
       // Local có thay đổi chưa lên máy chủ — giữ local, chờ push.
-      continue;
-    }
-    if (options.keepLocal?.(localItem, remoteItem)) {
-      // Giữ bản local; xoá baseline để lần push kế tiếp đẩy bản local lên.
-      synced.delete(id);
       continue;
     }
     merged.set(id, remoteItem);
@@ -194,6 +223,7 @@ function applyRemoteSnapshot(
     initial,
     {
       allowDelete: authoritative,
+      useRevision: true,
       // Không bao giờ để một bản ghi cũ (chưa có kết quả trắc nghiệm, chưa xác
       // nhận phiếu cam kết hoặc chưa có hồ sơ tổng hợp) ghi đè hồ sơ đã hoàn
       // tất trên thiết bị này.

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Calendar,
@@ -70,18 +70,35 @@ const isThptCategory = (category: Pathway["category"]) =>
 
 interface ActivityFeedbackFormProps {
   activity: Experience;
+  initialReflection?: JournalReflection3Q;
   onSave: (activity: Experience, reflection: JournalReflection3Q) => Promise<void>;
 }
 
 const ActivityFeedbackForm: React.FC<ActivityFeedbackFormProps> = ({
   activity,
+  initialReflection,
   onSave,
 }) => {
-  const [saw, setSaw] = useState("");
-  const [felt, setFelt] = useState("");
-  const [changedMind, setChangedMind] = useState("");
+  const [saw, setSaw] = useState(initialReflection?.saw ?? "");
+  const [felt, setFelt] = useState(initialReflection?.felt ?? "");
+  const [changedMind, setChangedMind] = useState(
+    initialReflection?.changedMind ?? ""
+  );
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const initialKey = JSON.stringify(initialReflection ?? null);
+  const lastInitialKeyRef = useRef(initialKey);
+
+  // Nạp lại đúng câu trả lời đã lưu khi phiếu được mở lại (vd. sau khi huỷ
+  // đăng kí rồi đăng kí lại) hoặc khi nhật ký được đồng bộ từ thiết bị khác.
+  useEffect(() => {
+    if (lastInitialKeyRef.current === initialKey) return;
+    lastInitialKeyRef.current = initialKey;
+    setSaw(initialReflection?.saw ?? "");
+    setFelt(initialReflection?.felt ?? "");
+    setChangedMind(initialReflection?.changedMind ?? "");
+    setSaved(false);
+  }, [initialKey, initialReflection]);
 
   const updateField = (
     field: "saw" | "felt" | "changedMind",
@@ -297,6 +314,19 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
     [experiences, student.joinedExperienceIds]
   );
 
+  // Câu trả lời 3 câu đã lưu gần nhất của từng hoạt động, để mở lại phiếu cảm
+  // nhận vẫn thấy nội dung cũ thay vì một phiếu trắng.
+  const savedFeedbackByActivity = useMemo(() => {
+    const map: Record<string, JournalReflection3Q> = {};
+    for (const entry of student.journal) {
+      if (!entry.reflection3Q || !entry.activityType) continue;
+      if (!map[entry.activityType]) {
+        map[entry.activityType] = entry.reflection3Q;
+      }
+    }
+    return map;
+  }, [student.journal]);
+
   useEffect(() => {
     if (activeScenario) {
       setCurrentNodeId(activeScenario.startNodeId);
@@ -473,6 +503,19 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
         content,
         reflection3Q: reflection,
       };
+      // Ghi đè phiếu gần nhất của cùng hoạt động thay vì tạo trùng trong nhật ký.
+      const existingIndex = latest.journal.findIndex(
+        (entry) =>
+          entry.reflection3Q && entry.activityType === activity.title
+      );
+      const journal =
+        existingIndex >= 0
+          ? latest.journal.map((entry, index) =>
+              index === existingIndex
+                ? { ...entry, date: today, content, reflection3Q: reflection }
+                : entry
+            )
+          : [newEntry, ...latest.journal];
       return {
         ...latest,
         currentStep:
@@ -482,7 +525,7 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
         completedSteps: Array.from(
           new Set([...(latest.completedSteps || []), "THỬ"])
         ),
-        journal: [newEntry, ...latest.journal],
+        journal,
       };
     }, student.id);
 
@@ -794,7 +837,7 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
                     {joined ? (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Đã đăng kí tham gia thử</span>
+                        <span>Đã đăng kí tham gia thử · bấm để huỷ</span>
                       </>
                     ) : (
                       <span>Đăng kí tham gia thử</span>
@@ -975,6 +1018,7 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
               <ActivityFeedbackForm
                 key={activity.id}
                 activity={activity}
+                initialReflection={savedFeedbackByActivity[activity.title]}
                 onSave={handleSaveActivityFeedback}
               />
             ))}
