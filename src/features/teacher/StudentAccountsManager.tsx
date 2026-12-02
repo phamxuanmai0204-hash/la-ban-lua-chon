@@ -309,7 +309,7 @@ export const StudentAccountsManager: React.FC<
                 <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400 bg-[#FAFBFD] dark:bg-[#0F171E] border-b border-slate-200 dark:border-slate-800">
                   <th className="px-4 py-3 font-semibold">Học sinh</th>
                   <th className="px-4 py-3 font-semibold">
-                    Tên đăng nhập / mã định danh
+                    Tên đăng nhập
                   </th>
                   <th className="px-4 py-3 font-semibold">
                     PIN phụ huynh
@@ -636,7 +636,7 @@ const AccountFormDialog: React.FC<AccountFormDialogProps> = ({
               htmlFor="account-username"
               className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
             >
-              Tên đăng nhập / mã định danh
+              Tên đăng nhập
             </label>
             <input
               id="account-username"
