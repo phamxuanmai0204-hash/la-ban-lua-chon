@@ -48,6 +48,7 @@ import type {
   LinkedChild,
   Meeting,
   Student,
+  StudentUpdateHandler,
 } from "./types";
 
 function accountStudentId(accountId: string): string {
@@ -270,12 +271,26 @@ export default function App() {
     setAppState(fresh);
   };
 
-  const handleUpdateStudent = (updated: Student) => {
-    setAppState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) => (s.id === updated.id ? updated : s)),
-    }));
-  };
+  const handleUpdateStudent = useCallback<StudentUpdateHandler>(
+    (update, studentId) => {
+      setAppState((prev) => {
+        if (typeof update === "function") {
+          if (!studentId) return prev;
+          const students = prev.students.map((s) =>
+            s.id === studentId ? update(s) : s
+          );
+          return { ...prev, students };
+        }
+        return {
+          ...prev,
+          students: prev.students.map((s) =>
+            s.id === update.id ? update : s
+          ),
+        };
+      });
+    },
+    []
+  );
 
   const handleStudentAccountRenamed = (
     accountId: string,

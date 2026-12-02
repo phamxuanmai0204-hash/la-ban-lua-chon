@@ -1,12 +1,12 @@
 import React from "react";
 import { User, Home } from "lucide-react";
-import type { Student } from "../../types";
+import type { Student, StudentUpdateHandler } from "../../types";
 import { InterestQuiz } from "./InterestQuiz";
 
 interface SelfProfileProps {
   student: Student;
   isTeacherEditing?: boolean;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
 }
 
 export const SelfProfile: React.FC<SelfProfileProps> = ({
@@ -20,16 +20,19 @@ export const SelfProfile: React.FC<SelfProfileProps> = ({
     field: keyof Student["profile"]["conditions"],
     value: string
   ) => {
-    onUpdateStudent({
-      ...student,
-      profile: {
-        ...profile,
-        conditions: {
-          ...profile.conditions,
-          [field]: value,
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        profile: {
+          ...latest.profile,
+          conditions: {
+            ...latest.profile.conditions,
+            [field]: value,
+          },
         },
-      },
-    });
+      }),
+      student.id
+    );
   };
 
   return (
@@ -66,12 +69,19 @@ export const SelfProfile: React.FC<SelfProfileProps> = ({
               <textarea
                 rows={4}
                 value={profile.abilitiesTeacherNote}
-                onChange={(e) =>
-                  onUpdateStudent({
-                    ...student,
-                    profile: { ...profile, abilitiesTeacherNote: e.target.value },
-                  })
-                }
+                onChange={(e) => {
+                  const value = e.target.value;
+                  onUpdateStudent(
+                    (latest) => ({
+                      ...latest,
+                      profile: {
+                        ...latest.profile,
+                        abilitiesTeacherNote: value,
+                      },
+                    }),
+                    student.id
+                  );
+                }}
                 placeholder="Nhập nhận xét bằng lời về điểm mạnh, nhịp độ tiếp thu và thao tác thực hành của em..."
                 className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] p-3.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E27396]"
               />
@@ -94,12 +104,19 @@ export const SelfProfile: React.FC<SelfProfileProps> = ({
               id="student-abilities-self"
               rows={4}
               value={profile.abilitiesStudentSelf}
-              onChange={(e) =>
-                onUpdateStudent({
-                  ...student,
-                  profile: { ...profile, abilitiesStudentSelf: e.target.value },
-                })
-              }
+              onChange={(e) => {
+                const value = e.target.value;
+                onUpdateStudent(
+                  (latest) => ({
+                    ...latest,
+                    profile: {
+                      ...latest.profile,
+                      abilitiesStudentSelf: value,
+                    },
+                  }),
+                  student.id
+                );
+              }}
               placeholder="Ví dụ: Em làm tốt các việc cần đôi tay khéo léo, hoặc em thấy mình học ổn hơn khi được thực hành..."
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] p-3.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E27396]"
             />

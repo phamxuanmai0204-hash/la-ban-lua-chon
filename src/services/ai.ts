@@ -155,8 +155,15 @@ export async function requestAIQuestionStream(
   return finalResult;
 }
 
+export interface InterestProfileAnswerInput {
+  question: string;
+  choice: string;
+  choiceText: string;
+}
+
 export interface InterestProfileAnalysisParams {
   studentCode: string;
+  className?: string;
   mbtiType: string;
   mbtiDetail: {
     EI: string;
@@ -164,12 +171,30 @@ export interface InterestProfileAnalysisParams {
     TF: string;
     JP: string;
   };
-  hollandTop: { name: string; score: number }[];
+  mbtiPairs: {
+    pair: string;
+    label: string;
+    left: string;
+    right: string;
+    leftScore: number;
+    rightScore: number;
+    leftPercent: number;
+    rightPercent: number;
+    dominant: string;
+  }[];
+  hollandCode: string;
+  hollandRanking: { letter: string; name: string; score: number }[];
+  hollandTop: { letter: string; name: string; score: number }[];
+  hollandTieNote?: string;
+  mbtiTieNote?: string;
+  answers: InterestProfileAnswerInput[];
 }
 
 export interface InterestProfileAnalysisResponse {
   personality: string;
   interests: string;
+  careerFit: string;
+  advice: string;
   environment: string;
 }
 
@@ -193,12 +218,20 @@ export async function requestInterestProfileAnalysis(
     );
   }
   const analysis = data as Partial<InterestProfileAnalysisResponse>;
-  if (!analysis.personality || !analysis.interests || !analysis.environment) {
-    throw new Error("AI trả về chưa đủ 3 khối nhận định.");
+  if (
+    !analysis.personality ||
+    !analysis.interests ||
+    !analysis.careerFit ||
+    !analysis.advice ||
+    !analysis.environment
+  ) {
+    throw new Error("AI trả về chưa đủ 5 khối nhận định.");
   }
   return {
     personality: analysis.personality,
     interests: analysis.interests,
+    careerFit: analysis.careerFit,
+    advice: analysis.advice,
     environment: analysis.environment,
   };
 }

@@ -46,16 +46,44 @@ function emptyMaps(): SyncedMaps {
   };
 }
 
+/**
+ * So sánh theo đúng ngữ nghĩa JSON của dữ liệu lưu trữ: bỏ qua khóa có giá trị
+ * `undefined` (JSON.stringify cũng bỏ) để bản local và bản máy chủ trả về được
+ * coi là giống nhau, tránh việc đồng bộ ghi đè state sau mỗi lần lưu.
+ */
 function serialize(value: unknown): string {
+  if (value === undefined) return "null";
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) {
     return `[${value.map((item) => serialize(item)).join(",")}]`;
   }
   const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).sort();
+  const keys = Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort();
   return `{${keys
     .map((key) => `${JSON.stringify(key)}:${serialize(record[key])}`)
     .join(",")}}`;
+}
+
+function hasStoredInterestQuiz(value: unknown): boolean {
+  const profile = (
+    value as { profile?: { interestQuiz?: unknown } } | null | undefined
+  )?.profile;
+  const quiz = profile?.interestQuiz;
+  return Boolean(quiz && typeof quiz === "object");
+}
+
+function hasStudentConfirmation(value: unknown): boolean {
+  const commitment = (
+    value as { commitment?: { studentConfirmedAt?: unknown } } | null | undefined
+  )?.commitment;
+  return Boolean(commitment?.studentConfirmedAt);
+}
+
+function hasStoredSummary(value: unknown): boolean {
+  const summary = (value as { summary?: unknown } | null | undefined)?.summary;
+  return Boolean(summary && typeof summary === "object");
 }
 
 interface MergeResult {
@@ -63,11 +91,25 @@ interface MergeResult {
   changed: boolean;
 }
 
+interface MergeOptions<T> {
+  /** Chỉ tài khoản giáo viên mới được coi snapshot máy chủ là chuẩn để xoá bản local. */
+  allowDelete?: boolean;
+  /** Giữ bản local khi bản remote rõ ràng cũ hơn (vd. mất kết quả trắc nghiệm). */
+  keepLocal?: (localItem: T, remoteItem: T) => boolean;
+}
+
+/**
+ * Gộp snapshot máy chủ vào state local. Nguyên tắc: không bao giờ ghi đè thay
+ * đổi local khi bản remote chưa phản ánh thay đổi đó; các bản ghi vừa push
+ * (`trustedIds`) được giữ nguyên và sẽ được đẩy lại nếu máy chủ trả về bản cũ.
+ */
 function mergeEntities<T extends { id: string }>(
   local: T[],
   remote: T[],
   synced: Map<string, string>,
-  initial: boolean
+  initial: boolean,
+  options: MergeOptions<T> = {},
+  trustedIds?: Set<string>
 ): MergeResult {
   const localById = new Map(local.map((item) => [item.id, item]));
   const remoteIds = new Set(remote.map((item) => item.id));
@@ -85,22 +127,39 @@ function mergeEntities<T extends { id: string }>(
       continue;
     }
     const localSerialized = serialize(localItem);
-    const pendingLocal = localSerialized !== synced.get(id);
-    if (initial || !pendingLocal) {
-      if (localSerialized !== remoteSerialized) {
-        merged.set(id, remoteItem);
-        changed = true;
-      }
+    if (localSerialized === remoteSerialized) {
       synced.set(id, remoteSerialized);
+      continue;
     }
+    if (trustedIds?.has(id)) {
+      // Vừa push nhưng phản hồi máy chủ chưa có bản mới (đọc trễ/cũ):
+      // giữ bản local và xoá baseline để lần push sau gửi lại.
+      synced.delete(id);
+      continue;
+    }
+    const pendingLocal = localSerialized !== synced.get(id);
+    if (!initial && pendingLocal) {
+      // Local có thay đổi chưa lên máy chủ — giữ local, chờ push.
+      continue;
+    }
+    if (options.keepLocal?.(localItem, remoteItem)) {
+      // Giữ bản local; xoá baseline để lần push kế tiếp đẩy bản local lên.
+      synced.delete(id);
+      continue;
+    }
+    merged.set(id, remoteItem);
+    synced.set(id, remoteSerialized);
+    changed = true;
   }
 
-  for (const id of [...merged.keys()]) {
-    if (remoteIds.has(id)) continue;
-    if (synced.has(id)) {
-      merged.delete(id);
-      synced.delete(id);
-      changed = true;
+  if (options.allowDelete) {
+    for (const id of [...merged.keys()]) {
+      if (remoteIds.has(id)) continue;
+      if (synced.has(id)) {
+        merged.delete(id);
+        synced.delete(id);
+        changed = true;
+      }
     }
   }
 
@@ -116,7 +175,9 @@ function applyRemoteSnapshot(
   state: AppState,
   snapshot: WorkspaceSnapshot,
   currentMaps: SyncedMaps,
-  initial: boolean
+  initial: boolean,
+  authoritative = false,
+  trustedIds?: Set<string>
 ): ApplyPlan {
   const maps: SyncedMaps = {
     students: new Map(currentMaps.students),
@@ -130,25 +191,63 @@ function applyRemoteSnapshot(
     state.students,
     snapshot.students,
     maps.students,
-    initial
+    initial,
+    {
+      allowDelete: authoritative,
+      // Không bao giờ để một bản ghi cũ (chưa có kết quả trắc nghiệm, chưa xác
+      // nhận phiếu cam kết hoặc chưa có hồ sơ tổng hợp) ghi đè hồ sơ đã hoàn
+      // tất trên thiết bị này.
+      keepLocal: (localItem, remoteItem) => {
+        if (
+          hasStoredInterestQuiz(localItem) &&
+          !hasStoredInterestQuiz(remoteItem)
+        ) {
+          return true;
+        }
+        // Chỉ giữ xác nhận khi lựa chọn không đổi; nếu em chủ động đổi phương
+        // án thì cả hai bên phải được phép xoá xác nhận cũ.
+        const sameChoice =
+          (localItem as Student).commitment?.chosenOption.trim() ===
+          (remoteItem as Student).commitment?.chosenOption.trim();
+        if (!sameChoice) return false;
+        if (
+          hasStudentConfirmation(localItem) &&
+          !hasStudentConfirmation(remoteItem)
+        ) {
+          return true;
+        }
+        return (
+          hasStoredSummary(localItem) &&
+          hasStudentConfirmation(localItem) &&
+          !hasStoredSummary(remoteItem)
+        );
+      },
+    },
+    trustedIds
   );
   const messages = mergeEntities(
     state.aiMessages,
     snapshot.aiMessages,
     maps.messages,
-    initial
+    initial,
+    {},
+    trustedIds
   );
   const logs = mergeEntities(
     state.aiModerationLogs,
     snapshot.aiModerationLogs,
     maps.logs,
-    initial
+    initial,
+    {},
+    trustedIds
   );
   const meetings = mergeEntities(
     state.meetings,
     snapshot.meetings,
     maps.meetings,
-    initial
+    initial,
+    {},
+    trustedIds
   );
 
   let settingsChanged = false;
@@ -277,32 +376,14 @@ function buildDelta(
   return hasChange ? delta : null;
 }
 
-function markPushed(
-  delta: WorkspaceDelta,
-  state: AppState,
-  maps: SyncedMaps
-): void {
-  for (const student of delta.students ?? []) {
-    const latest = state.students.find((item) => item.id === student.id);
-    if (latest) maps.students.set(student.id, serialize(latest));
-  }
-  for (const message of delta.aiMessages ?? []) {
-    const latest = state.aiMessages.find((item) => item.id === message.id);
-    if (latest) maps.messages.set(message.id, serialize(latest));
-  }
-  for (const log of delta.aiModerationLogs ?? []) {
-    const latest = state.aiModerationLogs.find((item) => item.id === log.id);
-    if (latest) maps.logs.set(log.id, serialize(latest));
-  }
-  for (const meeting of delta.meetings ?? []) {
-    const latest = state.meetings.find((item) => item.id === meeting.id);
-    if (latest) maps.meetings.set(meeting.id, serialize(latest));
-  }
-  if (delta.settings) {
-    maps.settings = serialize(
-      delta.settings.requireTeacherApprovalBeforeDisplay
-    );
-  }
+/** Mã các bản ghi vừa được gửi lên máy chủ trong một lần push. */
+function pushedIds(delta: WorkspaceDelta): Set<string> {
+  const ids = new Set<string>();
+  for (const student of delta.students ?? []) ids.add(student.id);
+  for (const message of delta.aiMessages ?? []) ids.add(message.id);
+  for (const log of delta.aiModerationLogs ?? []) ids.add(log.id);
+  for (const meeting of delta.meetings ?? []) ids.add(meeting.id);
+  return ids;
 }
 
 interface UseWorkspaceSyncOptions {
@@ -332,6 +413,10 @@ export function useWorkspaceSync({
   const mapsRef = useRef<SyncedMaps>(emptyMaps());
   const initializedRef = useRef(false);
   const pushInFlightRef = useRef(false);
+  /** Tăng mỗi khi push thành công: vô hiệu hoá các pull đang bay từ trước. */
+  const syncEpochRef = useRef(0);
+  /** Đánh số thứ tự pull để bỏ qua phản hồi của request cũ hơn. */
+  const pullSeqRef = useRef(0);
   const appStateRef = useRef(appState);
   appStateRef.current = appState;
   const sessionRef = useRef(session);
@@ -353,6 +438,8 @@ export function useWorkspaceSync({
     mapsRef.current = emptyMaps();
     initializedRef.current = false;
     pushInFlightRef.current = false;
+    syncEpochRef.current += 1;
+    pullSeqRef.current += 1;
 
     if (!enabled) {
       setStatus(session ? "local" : "idle");
@@ -366,6 +453,7 @@ export function useWorkspaceSync({
     }
 
     let cancelled = false;
+    const authoritative = sessionRef.current?.user.role === "teacher";
 
     const applySnapshot = (
       snapshot: WorkspaceSnapshot,
@@ -375,7 +463,8 @@ export function useWorkspaceSync({
         appStateRef.current,
         snapshot,
         mapsRef.current,
-        initial
+        initial,
+        authoritative
       );
       mapsRef.current = plan.maps;
       if (plan.nextState) {
@@ -390,8 +479,13 @@ export function useWorkspaceSync({
         if (!cancelled) setStatus("offline");
         return;
       }
+      const epoch = syncEpochRef.current;
+      const seq = (pullSeqRef.current += 1);
       const snapshot = await pullWorkspace(current);
       if (cancelled) return;
+      // Bỏ qua phản hồi đã cũ: nếu vừa push xong hoặc đã có pull mới hơn thì
+      // snapshot này có thể thiếu các thay đổi vừa lưu.
+      if (epoch !== syncEpochRef.current || seq !== pullSeqRef.current) return;
       if (!snapshot) {
         if (!initializedRef.current) setStatus("error");
         else if (!cancelled) setStatus("syncing");
@@ -457,18 +551,26 @@ export function useWorkspaceSync({
         );
         return;
       }
-      markPushed(delta, appStateRef.current, mapsRef.current);
+      // Push mới hơn mọi pull đang bay → bỏ các snapshot cũ khi chúng về.
+      syncEpochRef.current += 1;
       setStatus("synced");
       setLastSyncedAt(Date.now());
       const plan = applyRemoteSnapshot(
         appStateRef.current,
         snapshot,
         mapsRef.current,
-        false
+        false,
+        current.user.role === "teacher",
+        pushedIds(delta)
       );
       mapsRef.current = plan.maps;
       if (plan.nextState) {
         setAppState(plan.nextState);
+      }
+      if (delta.settings) {
+        mapsRef.current.settings = serialize(
+          delta.settings.requireTeacherApprovalBeforeDisplay
+        );
       }
       setTick((value) => value + 1);
     }, PUSH_DEBOUNCE_MS);

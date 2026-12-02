@@ -54,6 +54,7 @@ import type {
   OptionEvaluation,
   Pathway,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
 
 type StudentTab =
@@ -74,7 +75,7 @@ interface StudentJourneyProps {
   aiMessages: AIMessage[];
   meetings: Meeting[];
   settings: AppSettings;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
   onTriggerAIQuestion: (params: {
     student: Student;
     studentMessage: string;
@@ -174,13 +175,14 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
   };
 
   const handleStepCompleted = (step: JourneyStep, message: string) => {
-    const existing = student.completedSteps || [];
-    if (!existing.includes(step)) {
-      onUpdateStudent({
-        ...student,
-        completedSteps: [...existing, step],
-      });
-    }
+    onUpdateStudent(
+      (latest) => {
+        const existing = latest.completedSteps || [];
+        if (existing.includes(step)) return latest;
+        return { ...latest, completedSteps: [...existing, step] };
+      },
+      student.id
+    );
     setCelebrateStep(step);
     setTimeout(() => setCelebrateStep(null), 2600);
     showRecognition(message);
@@ -221,17 +223,32 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
         .map((msg) => msg.id),
     });
 
+    // Hồ sơ tổng hợp đã lưu sẵn (do máy chủ/AI biên soạn) được giữ nguyên khi
+    // mở lại; chỉ biên soạn lại khi dữ liệu hành trình thực sự thay đổi.
+    if (
+      student.summary &&
+      summaryFingerprintRef.current[student.id] === undefined
+    ) {
+      summaryFingerprintRef.current[student.id] = fingerprint;
+      return;
+    }
+
     const summaryIsCurrent =
       student.summary &&
       summaryFingerprintRef.current[student.id] === fingerprint;
     if (summaryIsCurrent) return;
     summaryFingerprintRef.current[student.id] = fingerprint;
-    const summary = buildStudentSummary(student, aiMessages, experiences);
-    onUpdateStudent({
-      ...student,
-      currentStep: "CAM KẾT",
-      summary,
-    });
+    onUpdateStudent(
+      (latest) => {
+        if (!allStepsCompleted(latest)) return latest;
+        return {
+          ...latest,
+          currentStep: "CAM KẾT",
+          summary: buildStudentSummary(latest, aiMessages, experiences),
+        };
+      },
+      student.id
+    );
   }, [student, aiMessages, experiences, onUpdateStudent]);
 
   const dueTasks = useMemo(() => {
@@ -349,67 +366,74 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
     archiveOptionId?: string,
     comparisonReason?: string
   ) => {
-    const alreadyCommitted = Boolean(student.commitment.studentConfirmedAt);
-    const baseOptions = archiveOptionId
-      ? student.consideredOptions.map((o) =>
-          o.id === archiveOptionId
-            ? { ...o, status: "Tạm gác lại" as const }
-            : o
-        )
-      : student.consideredOptions;
+    const applied: { student: Student | null } = { student: null };
+    onUpdateStudent(
+      (latest) => {
+        const alreadyCommitted = Boolean(latest.commitment.studentConfirmedAt);
+        const baseOptions = archiveOptionId
+          ? latest.consideredOptions.map((o) =>
+              o.id === archiveOptionId
+                ? { ...o, status: "Tạm gác lại" as const }
+                : o
+            )
+          : latest.consideredOptions;
 
-    // Restore if previously archived, or add new
-    const existingArchived = baseOptions.find(
-      (o) => o.pathwayId === pathway.id && o.status === "Tạm gác lại"
+        // Khôi phục phương án từng bị gác lại, hoặc thêm phương án mới
+        const existingArchived = baseOptions.find(
+          (o) => o.pathwayId === pathway.id && o.status === "Tạm gác lại"
+        );
+
+        const nextOptions: OptionEvaluation[] = existingArchived
+          ? baseOptions.map((o) =>
+              o.id === existingArchived.id
+                ? { ...o, status: "Đang cân nhắc" }
+                : o
+            )
+          : [
+              ...baseOptions,
+              {
+                id: `opt-${Date.now()}`,
+                pathwayId: pathway.id,
+                title: pathway.title,
+                status: "Đang cân nhắc",
+                evaluations: {},
+              },
+            ];
+
+        const completedSet = new Set(latest.completedSteps || []);
+        completedSet.add("THU");
+
+        const updatedJournal = comparisonReason
+          ? [
+              {
+                id: `j-${Date.now()}`,
+                date: new Date().toISOString().slice(0, 10),
+                step: "LỌC" as const,
+                pathwayId: pathway.id,
+                pathwayTitle: pathway.title,
+                activityType: "Đối chiếu tiêu chí",
+                content: `Em chọn đưa "${pathway.title}" vào danh sách cân nhắc vì: ${comparisonReason}`,
+              },
+              ...latest.journal,
+            ]
+          : latest.journal;
+
+        const updated: Student = {
+          ...latest,
+          currentStep:
+            latest.currentStep === "THU" ? "LỌC" : latest.currentStep,
+          completedSteps: Array.from(completedSet),
+          consideredOptions: nextOptions,
+          journal: updatedJournal,
+          signals: alreadyCommitted
+            ? { ...latest.signals, addedAfterCommit: true }
+            : latest.signals,
+        };
+        applied.student = updated;
+        return updated;
+      },
+      student.id
     );
-
-    const nextOptions: OptionEvaluation[] = existingArchived
-      ? baseOptions.map((o) =>
-          o.id === existingArchived.id
-            ? { ...o, status: "Đang cân nhắc" }
-            : o
-        )
-      : [
-          ...baseOptions,
-          {
-            id: `opt-${Date.now()}`,
-            pathwayId: pathway.id,
-            title: pathway.title,
-            status: "Đang cân nhắc",
-            evaluations: {},
-          },
-        ];
-
-    const completedSet = new Set(student.completedSteps || []);
-    completedSet.add("THU");
-
-    const updatedJournal = comparisonReason
-      ? [
-          {
-            id: `j-${Date.now()}`,
-            date: new Date().toISOString().slice(0, 10),
-            step: "LỌC" as const,
-            pathwayId: pathway.id,
-            pathwayTitle: pathway.title,
-            activityType: "Đối chiếu tiêu chí",
-            content: `Em chọn đưa "${pathway.title}" vào danh sách cân nhắc vì: ${comparisonReason}`,
-          },
-          ...student.journal,
-        ]
-      : student.journal;
-
-    const updated: Student = {
-      ...student,
-      currentStep: student.currentStep === "THU" ? "LỌC" : student.currentStep,
-      completedSteps: Array.from(completedSet),
-      consideredOptions: nextOptions,
-      journal: updatedJournal,
-      signals: alreadyCommitted
-        ? { ...student.signals, addedAfterCommit: true }
-        : student.signals,
-    };
-
-    onUpdateStudent(updated);
     setCelebrateStep("THU");
     setTimeout(() => setCelebrateStep(null), 2600);
     showRecognition(
@@ -418,9 +442,10 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
         : `Em đã đưa "${pathway.title}" vào danh sách cân nhắc ở bước LỌC.`
     );
 
-    if (alreadyCommitted) {
+    const appliedStudent = applied.student;
+    if (appliedStudent?.commitment.studentConfirmedAt) {
       await onTriggerAIQuestion({
-        student: updated,
+        student: appliedStudent,
         studentMessage: `Em vừa thêm phương án mới "${pathway.title}" vào danh sách cân nhắc dù trước đó em đã chốt lựa chọn.`,
         triggerReason: "add_after_commit",
       });
@@ -440,33 +465,37 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
   };
 
   const handleConfirmGoodEnough = (option: OptionEvaluation) => {
-    const completedSet = new Set(student.completedSteps || []);
-    completedSet.add("THU");
-    completedSet.add("LỌC");
-
-    onUpdateStudent({
-      ...student,
-      currentStep:
-        student.currentStep === "CAM KẾT" || student.currentStep === "CHỐT"
-          ? student.currentStep
-          : "THỬ",
-      completedSteps: Array.from(completedSet),
-      consideredOptions: student.consideredOptions.map((o) =>
-        o.id === option.id
-          ? { ...o, status: "Đã chọn" }
-          : o.status === "Đã chọn"
-          ? { ...o, status: "Đang cân nhắc" }
-          : o
-      ),
-      commitment: {
-        ...student.commitment,
-        chosenOption:
-          student.commitment.studentConfirmedAt &&
-          student.commitment.chosenOption
-            ? student.commitment.chosenOption
-            : option.title,
+    onUpdateStudent(
+      (latest) => {
+        const completedSet = new Set(latest.completedSteps || []);
+        completedSet.add("THU");
+        completedSet.add("LỌC");
+        return {
+          ...latest,
+          currentStep:
+            latest.currentStep === "CAM KẾT" || latest.currentStep === "CHỐT"
+              ? latest.currentStep
+              : "THỬ",
+          completedSteps: Array.from(completedSet),
+          consideredOptions: latest.consideredOptions.map((o) =>
+            o.id === option.id
+              ? { ...o, status: "Đã chọn" }
+              : o.status === "Đã chọn"
+              ? { ...o, status: "Đang cân nhắc" }
+              : o
+          ),
+          commitment: {
+            ...latest.commitment,
+            chosenOption:
+              latest.commitment.studentConfirmedAt &&
+              latest.commitment.chosenOption
+                ? latest.commitment.chosenOption
+                : option.title,
+          },
+        };
       },
-    });
+      student.id
+    );
 
     if (option.pathwayId !== "custom") {
       setFocusedPathwayId(option.pathwayId);
@@ -581,10 +610,13 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
               type="button"
               aria-pressed={student.shareWithParent}
               onClick={() =>
-                onUpdateStudent({
-                  ...student,
-                  shareWithParent: !student.shareWithParent,
-                })
+                onUpdateStudent(
+                  (latest) => ({
+                    ...latest,
+                    shareWithParent: !latest.shareWithParent,
+                  }),
+                  student.id
+                )
               }
               className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 student.shareWithParent
@@ -1424,11 +1456,14 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                           hour: "2-digit",
                           minute: "2-digit",
                         });
-                        onUpdateStudent({
-                          ...student,
-                          shareWithParent: false,
-                          dataDeletionRequestedAt: now,
-                        });
+                        onUpdateStudent(
+                          (latest) => ({
+                            ...latest,
+                            shareWithParent: false,
+                            dataDeletionRequestedAt: now,
+                          }),
+                          student.id
+                        );
                         setConfirmDeleteOpen(false);
                         setPrivacyStatusMsg(
                           "Đã ghi nhận yêu cầu xóa dữ liệu của em và tắt chia sẻ với phụ huynh."

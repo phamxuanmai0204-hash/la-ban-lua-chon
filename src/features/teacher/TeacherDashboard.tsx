@@ -54,6 +54,7 @@ import type {
   JourneyStep,
   Meeting,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
 
 type TeacherTab =
@@ -119,7 +120,7 @@ function initialsOf(name: string) {
 
 interface TeacherDashboardProps {
   appState: AppState;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
   onUpdateAIMessage: (
     updated: AIMessage,
     logMeta: {
@@ -439,13 +440,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       hour: "2-digit",
       minute: "2-digit",
     });
-    onUpdateStudent({
-      ...stu,
-      commitment: {
-        ...stu.commitment,
-        teacherConfirmedAt: now,
-      },
-    });
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: {
+          ...latest.commitment,
+          teacherConfirmedAt: now,
+        },
+      }),
+      stu.id
+    );
   };
 
   return (
@@ -829,9 +833,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             />
 
             <section className="bg-white dark:bg-[#17222C] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
-                <h3 className="text-base font-bold">
-                  Phiếu cam kết điện tử của {openedStudent.fullName}
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-bold">
+                    Phiếu cam kết điện tử của {openedStudent.fullName}
+                  </h3>
+                  {openedStudent.commitment.studentConfirmedAt && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#EAF2D7] text-[11px] font-bold text-[#223A1E]">
+                      Đã hoàn thành cam kết
+                    </span>
+                  )}
+                </div>
                 <div className="space-y-3 text-sm bg-[#FAFBFD] dark:bg-[#0F171E] p-4 rounded-xl border border-slate-200/80 dark:border-slate-800">
                   <div>
                     <p className="text-xs text-slate-500">Lựa chọn đã chốt:</p>

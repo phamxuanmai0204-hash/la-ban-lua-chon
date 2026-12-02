@@ -1,11 +1,13 @@
 import type {
   HollandGroupId,
+  HollandGroupScore,
   InterestQuizAnalysis,
   InterestQuizAnswer,
   InterestQuizQuestion,
   InterestQuizResult,
   InterestQuizScores,
   MbtiLetter,
+  MbtiPairScore,
 } from "../types";
 import { HOLLAND_GROUPS } from "./hollandGroups";
 
@@ -380,12 +382,129 @@ const HOLLAND_GROUP_ORDER: HollandGroupId[] = [
   "nghiep_vu",
 ];
 
+/** Thứ tự chuẩn RIASEC cũng chính là thứ tự ưu tiên khi các nhóm bằng điểm. */
+export const HOLLAND_CODE_LETTER: Record<HollandGroupId, string> = {
+  ki_thuat: "R",
+  nghien_cuu: "I",
+  nghe_thuat: "A",
+  xa_hoi: "S",
+  quan_li: "E",
+  nghiep_vu: "C",
+};
+
+export const MBTI_PAIR_DEFS: {
+  pair: "EI" | "SN" | "TF" | "JP";
+  label: string;
+  left: MbtiLetter;
+  right: MbtiLetter;
+}[] = [
+  { pair: "EI", label: "Hướng năng lượng", left: "E", right: "I" },
+  { pair: "SN", label: "Cách tiếp nhận thông tin", left: "S", right: "N" },
+  { pair: "TF", label: "Cách ra quyết định", left: "T", right: "F" },
+  { pair: "JP", label: "Cách sắp xếp công việc", left: "J", right: "P" },
+];
+
 export interface InterestQuizEvaluation {
   scores: InterestQuizScores;
+  hollandRanking: HollandGroupScore[];
   hollandTop: HollandGroupId[];
+  hollandCode: string;
+  hollandTieNote: string;
   mbtiType: string;
   mbtiDetail: InterestQuizResult["mbtiDetail"];
+  mbtiPairs: MbtiPairScore[];
+  mbtiTieNote: string;
   summaryText: string;
+}
+
+/** Xếp hạng đủ 6 nhóm Holland; bằng điểm thì xếp theo thứ tự RIASEC (R–I–A–S–E–C). */
+export function rankHollandGroups(
+  holland: Record<HollandGroupId, number>
+): HollandGroupScore[] {
+  return [...HOLLAND_GROUP_ORDER]
+    .sort(
+      (a, b) =>
+        holland[b] - holland[a] ||
+        HOLLAND_GROUP_ORDER.indexOf(a) - HOLLAND_GROUP_ORDER.indexOf(b)
+    )
+    .map((id) => ({
+      id,
+      letter: HOLLAND_CODE_LETTER[id],
+      name: HOLLAND_GROUPS[id].name,
+      score: holland[id],
+    }));
+}
+
+export function buildHollandTieNote(ranking: HollandGroupScore[]): string {
+  const notes: string[] = [];
+
+  const tied = ranking.filter((item, index) => {
+    if (item.score <= 0) return false;
+    const before = ranking[index - 1];
+    const after = ranking[index + 1];
+    return (
+      (before && before.score === item.score) ||
+      (after && after.score === item.score)
+    );
+  });
+  if (tied.length > 0) {
+    notes.push(
+      `Các nhóm bằng điểm: ${tied
+        .map((item) => `${item.name} ${item.score} điểm`)
+        .join(", ")}. Khi bằng điểm, hệ thống xếp theo thứ tự chuẩn RIASEC (R–I–A–S–E–C) để mã 3 chữ cái luôn ổn định.`
+    );
+  }
+
+  const third = ranking[2];
+  const fourth = ranking[3];
+  if (third && fourth && third.score > 0 && third.score === fourth.score) {
+    notes.push(
+      `Nhóm ${fourth.name} cũng đạt ${fourth.score} điểm, cùng mức với nhóm thứ ba, nhưng đứng sau theo thứ tự RIASEC nên không vào mã 3 chữ cái.`
+    );
+  }
+
+  if (ranking.slice(0, 3).some((item) => item.score === 0)) {
+    notes.push(
+      "Một số nhóm chưa có lựa chọn nào (0 điểm); mã 3 chữ cái được bổ sung theo thứ tự RIASEC và chỉ nên xem là gợi ý ban đầu."
+    );
+  }
+
+  return notes.join(" ");
+}
+
+export function buildMbtiPairs(
+  mbti: Record<MbtiLetter, number>,
+  detail: InterestQuizResult["mbtiDetail"]
+): MbtiPairScore[] {
+  return MBTI_PAIR_DEFS.map(({ pair, label, left, right }) => {
+    const leftScore = mbti[left] ?? 0;
+    const rightScore = mbti[right] ?? 0;
+    const total = leftScore + rightScore;
+    const leftPercent = total > 0 ? Math.round((leftScore / total) * 100) : 0;
+    return {
+      pair,
+      label,
+      left,
+      right,
+      leftScore,
+      rightScore,
+      leftPercent,
+      rightPercent: total > 0 ? 100 - leftPercent : 0,
+      dominant: detail[pair],
+      balanced: leftScore === rightScore,
+    };
+  });
+}
+
+export function buildMbtiTieNote(pairs: MbtiPairScore[]): string {
+  const balanced = pairs.filter((item) => item.balanced);
+  if (balanced.length === 0) return "";
+  return balanced
+    .map(
+      (item) =>
+        `Cặp ${item.label.toLowerCase()} (${item.left}–${item.right}) đang cân bằng ${item.leftScore}–${item.rightScore} điểm; hệ thống chọn ${item.dominant} để mã MBTI ổn định, nên xem đây là điểm em cần quan sát thêm.`
+    )
+    .join(" ");
 }
 
 export function evaluateInterestQuiz(
@@ -408,14 +527,15 @@ export function evaluateInterestQuiz(
     if (mbtiLetter) mbti[mbtiLetter] += 1;
   }
 
-  const hollandTop = [...HOLLAND_GROUP_ORDER]
-    .sort(
-      (a, b) =>
-        holland[b] - holland[a] ||
-        HOLLAND_GROUP_ORDER.indexOf(a) - HOLLAND_GROUP_ORDER.indexOf(b)
-    )
-    .filter((id) => holland[id] > 0)
-    .slice(0, 3);
+  const hollandRanking = rankHollandGroups(holland);
+  const hollandTop = hollandRanking
+    .slice(0, 3)
+    .map((item) => item.id);
+  const hollandCode = hollandRanking
+    .slice(0, 3)
+    .map((item) => item.letter)
+    .join("");
+  const hollandTieNote = buildHollandTieNote(hollandRanking);
 
   const socialSignal = holland.xa_hoi + holland.quan_li;
   const solitarySignal = holland.nghien_cuu + holland.ki_thuat;
@@ -431,16 +551,34 @@ export function evaluateInterestQuiz(
 
   const mbtiDetail = { EI: ei, SN: sn, TF: tf, JP: jp } as InterestQuizResult["mbtiDetail"];
   const mbtiType = `${ei}${sn}${tf}${jp}`;
-  const hollandSummary = hollandTop
-    .map((id) => `${HOLLAND_GROUPS[id].name} (${holland[id]} điểm)`)
+  const mbtiPairs = buildMbtiPairs(mbti, mbtiDetail);
+  const mbtiTieNote = buildMbtiTieNote(mbtiPairs);
+  const mbtiPercentSummary = mbtiPairs
+    .map(
+      (item) =>
+        `${item.dominant} ${
+          item.dominant === item.left ? item.leftPercent : item.rightPercent
+        }%`
+    )
+    .join(" · ");
+  const hollandSummary = hollandRanking
+    .slice(0, 3)
+    .map((item) => `${item.name} (${item.score} điểm)`)
     .join(", ");
 
   return {
     scores: { holland, mbti },
+    hollandRanking,
     hollandTop,
+    hollandCode,
+    hollandTieNote,
     mbtiType,
     mbtiDetail,
-    summaryText: `Nhóm hứng thú nổi trội: ${hollandSummary}. Xu hướng MBTI gợi ý: ${mbtiType}.`,
+    mbtiPairs,
+    mbtiTieNote,
+    summaryText: `Mã Holland ${hollandCode}: ${hollandSummary}. Xu hướng MBTI gợi ý ${mbtiType} (${mbtiPercentSummary}).${
+      hollandTieNote ? ` ${hollandTieNote}` : ""
+    }`,
   };
 }
 
@@ -470,25 +608,130 @@ const HOLLAND_ENVIRONMENT_TEXT: Record<HollandGroupId, string> = {
     "môi trường đề cao sự ngăn nắp, quy trình rõ ràng như công tác thư viện, hậu cần, quản lý dữ liệu và các hoạt động cần ghi chép chính xác",
 };
 
+const HOLLAND_CAREER_TEXT: Record<HollandGroupId, string> = {
+  ki_thuat:
+    "các nhóm ngành kỹ thuật – công nghệ như cơ khí, điện – điện tử, tự động hóa, xây dựng, nông nghiệp kỹ thuật, với môi trường xưởng thực hành, nhà máy hoặc công trường",
+  nghien_cuu:
+    "các nhóm ngành khoa học tự nhiên, công nghệ thông tin, y – dược, nghiên cứu môi trường, với môi trường phòng thí nghiệm, trung tâm nghiên cứu hoặc lớp học chuyên sâu",
+  nghe_thuat:
+    "các nhóm ngành truyền thông, thiết kế đồ họa, kiến trúc, mỹ thuật, âm nhạc, ngôn ngữ, với môi trường studio, tòa soạn hoặc không gian sáng tạo",
+  xa_hoi:
+    "các nhóm ngành giáo dục, y tế – chăm sóc sức khỏe, công tác xã hội, du lịch – dịch vụ, nhân sự, với môi trường làm việc trực tiếp cùng con người",
+  quan_li:
+    "các nhóm ngành quản trị kinh doanh, kinh doanh – bán hàng, logistics, du lịch, tổ chức sự kiện, với môi trường năng động, cần thuyết phục và điều phối",
+  nghiep_vu:
+    "các nhóm ngành kế toán, hành chính – văn phòng, tài chính – ngân hàng, thư viện, hậu cần, với môi trường quy trình rõ ràng và dữ liệu có tổ chức",
+};
+
+const MBTI_WORK_STYLE: Record<MbtiLetter, string> = {
+  E: "có nhiều tương tác và trao đổi trực tiếp với mọi người",
+  I: "cho em không gian tập trung sâu và thời gian suy nghĩ độc lập",
+  S: "công việc cụ thể, quy trình rõ và kết quả nhìn thấy được",
+  N: "công việc mở, có chỗ cho ý tưởng mới và tầm nhìn dài hạn",
+  T: "quyết định dựa trên dữ liệu, tiêu chí và lập luận rõ ràng",
+  F: "coi trọng con người, sự hòa hợp và tác động tích cực tới người khác",
+  J: "kế hoạch rõ ràng, tiến độ cụ thể và biết trước bước tiếp theo",
+  P: "linh hoạt, được điều chỉnh cách làm cho phù hợp tình huống",
+};
+
+function shorten(text: string, max = 150): string {
+  const clean = text.trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max).trimEnd()}…`;
+}
+
+function collectChosenActivityTexts(
+  answers: InterestQuizAnswer[],
+  groupIds: HollandGroupId[]
+): string[] {
+  const wanted = new Set(groupIds);
+  const texts: string[] = [];
+  for (const answer of answers) {
+    const group = HOLLAND_TAG_TO_GROUP[answer.tag];
+    if (!group || !wanted.has(group)) continue;
+    const question = INTEREST_QUIZ_QUESTIONS.find(
+      (item) => item.id === answer.questionId
+    );
+    const option = question?.options.find(
+      (candidate) => candidate.key === answer.choice
+    );
+    if (option) texts.push(shorten(option.text));
+    if (texts.length === 3) break;
+  }
+  return texts;
+}
+
 export function buildFallbackInterestAnalysis(
-  evaluation: InterestQuizEvaluation
+  evaluation: InterestQuizEvaluation,
+  answers: InterestQuizAnswer[] = []
 ): InterestQuizAnalysis {
-  const { mbtiDetail, mbtiType, hollandTop, scores } = evaluation;
-  const topNames = hollandTop.map((id) => HOLLAND_GROUPS[id].name);
-  const topDescriptions = hollandTop
-    .map((id) => HOLLAND_GROUPS[id].descriptionText)
+  const {
+    mbtiDetail,
+    mbtiType,
+    hollandTop,
+    hollandRanking,
+    hollandCode,
+    hollandTieNote,
+    mbtiPairs,
+    mbtiTieNote,
+  } = evaluation;
+  const topGroups = hollandRanking.slice(0, 3);
+  const topNames = topGroups.map((group) => group.name);
+  const topDescriptions = topGroups
+    .filter((group) => group.score > 0)
+    .map((group) => HOLLAND_GROUPS[group.id].descriptionText)
     .join(" ");
   const environments = hollandTop
     .slice(0, 2)
     .map((id) => HOLLAND_ENVIRONMENT_TEXT[id])
     .join("; ");
+  const careers = hollandTop
+    .slice(0, 2)
+    .map((id) => HOLLAND_CAREER_TEXT[id])
+    .join("; ");
+  const workStyle = `${MBTI_WORK_STYLE[mbtiDetail.EI]}, ${MBTI_WORK_STYLE[mbtiDetail.SN]}, ${MBTI_WORK_STYLE[mbtiDetail.TF]}, ${MBTI_WORK_STYLE[mbtiDetail.JP]}`;
+  const chosenActivities = collectChosenActivityTexts(
+    answers,
+    hollandTop.slice(0, 2)
+  );
+  const chosenText =
+    chosenActivities.length > 0
+      ? `Những lựa chọn nổi bật của em như “${chosenActivities.join(
+          "”; “"
+        )}” cho thấy em hào hứng với các hoạt động này hơn mặt bằng chung.`
+      : "";
+  const topScore = topGroups[0]?.score ?? 0;
+  const thirdScore = topGroups[2]?.score ?? 0;
+  const closeScores = topScore - thirdScore <= 1;
+  const codeBreakdown = topGroups
+    .map(
+      (group, index) =>
+        `${index + 1}. ${group.letter} – ${group.name} (${group.score} điểm)`
+    )
+    .join(", ");
+  const mbtiBreakdown = mbtiPairs
+    .map(
+      (item) =>
+        `${item.pair}: ${item.dominant} (${item.leftScore}–${item.rightScore})`
+    )
+    .join("; ");
 
   return {
-    personality: `${MBTI_DIMENSION_TEXT[mbtiDetail.EI]}. ${MBTI_DIMENSION_TEXT[mbtiDetail.SN]}. ${MBTI_DIMENSION_TEXT[mbtiDetail.TF]}. ${MBTI_DIMENSION_TEXT[mbtiDetail.JP]}. Tổ hợp gợi ý ${mbtiType} chỉ là một cách quan sát thói quen học tập và ra quyết định, không phải nhãn cố định về em.`,
-    interests: `Các lựa chọn của em cho thấy hứng thú nổi trội ở nhóm ${topNames.join(", ")}. ${topDescriptions} Điểm số lần lượt là ${hollandTop
-      .map((id) => `${HOLLAND_GROUPS[id].name}: ${scores.holland[id]}`)
-      .join("; ")}. Em có thể xem đây là những hướng nên thử thêm để kiểm chứng, không phải kết luận cuối cùng.`,
-    environment: `Em có thể thử tìm hiểu ${environments}. Khi bước sang lộ trình 5 bước, hãy dùng những gợi ý này để đặt câu hỏi ở bước THU, chọn tiêu chí ở bước LỌC và chọn hoạt động trải nghiệm ở bước THỬ. Điều quan trọng là em tự kiểm tra lại cảm nhận của mình sau mỗi trải nghiệm.`,
+    personality: `Trong 4 cặp thiên hướng, em nghiêng về ${mbtiType}. ${MBTI_DIMENSION_TEXT[mbtiDetail.EI]}; ${MBTI_DIMENSION_TEXT[mbtiDetail.SN].toLowerCase()}; ${MBTI_DIMENSION_TEXT[mbtiDetail.TF].toLowerCase()}; ${MBTI_DIMENSION_TEXT[mbtiDetail.JP].toLowerCase()}. Mã MBTI được ghép từ chữ trội của từng cặp (${mbtiBreakdown}).${
+      mbtiTieNote ? ` ${mbtiTieNote}` : ""
+    } Tổ hợp ${mbtiType} chỉ là một cách quan sát thói quen học tập và ra quyết định, không phải nhãn cố định về em.`,
+    interests: `Mã Holland 3 chữ cái của em là ${hollandCode}, ghép từ ba nhóm điểm cao nhất: ${codeBreakdown}. ${
+      topDescriptions || `Các nhóm nổi trội của em là ${topNames.join(", ")}.`
+    }${chosenText}${hollandTieNote ? ` ${hollandTieNote}` : ""} Em có thể xem đây là những hướng nên thử thêm để kiểm chứng, không phải kết luận cuối cùng.`,
+    careerFit: `Với mã ${hollandCode} kết hợp kiểu ${mbtiType}, em có thể bắt đầu tìm hiểu ${careers}. Môi trường làm việc phù hợp thường là nơi ${workStyle}. Ở lớp 9, em chưa cần chọn nghề ngay: có thể kiểm chứng qua lộ trình THPT, GDTX hoặc học nghề, rồi so sánh cảm nhận của mình sau mỗi trải nghiệm thay vì dựa vào một nhãn duy nhất.`,
+    advice: `Điểm mạnh dễ nhận thấy của em là sự hứng thú với ${topNames
+      .slice(0, 2)
+      .join(" và ")}. ${
+      closeScores
+        ? `Ba nhóm ${topNames.join(", ")} chỉ chênh nhau tối đa 1 điểm nên em đang ở vùng khám phá, chưa cần chốt vội một hướng.`
+        : `Nhóm ${topNames[0]} đang nổi trội rõ hơn, nhưng đây vẫn là gợi ý để em thử chứ không phải quyết định thay em.`
+    } Lưu ý nhỏ: kết quả trắc nghiệm chỉ phản ánh sở thích tại thời điểm này; em có thể thử ít nhất hai hoạt động thuộc các nhóm trên trong 2–4 tuần và ghi lại điều mình thấy hứng thú hoặc chán để tự điều chỉnh.`,
+    environment: `Em có thể thử tìm hiểu ${environments}. Cụ thể, hãy chọn một câu lạc bộ hoặc hoạt động thực hành gắn với nhóm ${topNames[0]}, một môn học/tổ hợp môn liên quan, và hỏi thầy cô về cách tham gia. Khi bước sang lộ trình 5 bước, dùng những gợi ý này để đặt câu hỏi ở bước THU, chọn tiêu chí ở bước LỌC, đăng kí hoạt động trải nghiệm ở bước THỬ, rồi đối chiếu với lựa chọn ở bước CHỐT và CAM KẾT.`,
     source: "fallback",
     generatedAt: new Date().toLocaleString("vi-VN", {
       year: "numeric",
@@ -516,9 +759,14 @@ export function buildInterestQuizResult(
     }),
     answers,
     scores: evaluation.scores,
+    hollandRanking: evaluation.hollandRanking,
     hollandTop: evaluation.hollandTop,
+    hollandCode: evaluation.hollandCode,
+    hollandTieNote: evaluation.hollandTieNote,
     mbtiType: evaluation.mbtiType,
     mbtiDetail: evaluation.mbtiDetail,
+    mbtiPairs: evaluation.mbtiPairs,
+    mbtiTieNote: evaluation.mbtiTieNote,
     summaryText: evaluation.summaryText,
     analysis,
   };
@@ -541,6 +789,8 @@ const MBTI_DIMENSIONS: Record<
 /**
  * Dữ liệu lưu trong localStorage có thể đến từ phiên bản cũ hoặc bị ghi dở.
  * Chỉ chấp nhận kết quả đầy đủ để tránh lỗi render làm trắng toàn bộ ứng dụng.
+ * Các trường xếp hạng/mã Holland/MBTI mới được tính lại từ điểm số để bản ghi
+ * cũ (chưa có mã 3 chữ cái) vẫn hiển thị minh bạch.
  */
 export function sanitizeInterestQuiz(
   raw: unknown
@@ -557,13 +807,6 @@ export function sanitizeInterestQuiz(
   ) {
     return undefined;
   }
-
-  const hollandTop = record.hollandTop.filter(
-    (id): id is HollandGroupId =>
-      typeof id === "string" &&
-      (HOLLAND_GROUP_ORDER as string[]).includes(id)
-  );
-  if (hollandTop.length === 0) return undefined;
 
   const scores = record.scores as Record<string, unknown> | undefined;
   const rawHollandScores = scores?.holland as
@@ -608,18 +851,34 @@ export function sanitizeInterestQuiz(
     {} as InterestQuizScores["mbti"]
   );
 
+  const hollandRanking = rankHollandGroups(holland);
+  const hollandTop = hollandRanking.slice(0, 3).map((item) => item.id);
+  const hollandCode = hollandRanking
+    .slice(0, 3)
+    .map((item) => item.letter)
+    .join("");
+  const mbtiPairs = buildMbtiPairs(mbti, mbtiDetail);
+
   return {
     version: 1,
     completedAt: record.completedAt,
     answers: record.answers as InterestQuizAnswer[],
     scores: { holland, mbti },
+    hollandRanking,
     hollandTop,
-    mbtiType: record.mbtiType,
+    hollandCode,
+    hollandTieNote: buildHollandTieNote(hollandRanking),
+    mbtiType: `${mbtiDetail.EI}${mbtiDetail.SN}${mbtiDetail.TF}${mbtiDetail.JP}`,
     mbtiDetail,
+    mbtiPairs,
+    mbtiTieNote: buildMbtiTieNote(mbtiPairs),
     summaryText: record.summaryText,
     analysis: {
       personality: analysis.personality,
       interests: analysis.interests,
+      careerFit:
+        typeof analysis.careerFit === "string" ? analysis.careerFit : undefined,
+      advice: typeof analysis.advice === "string" ? analysis.advice : undefined,
       environment: analysis.environment,
       source: analysis.source === "ai" ? "ai" : "fallback",
       generatedAt:

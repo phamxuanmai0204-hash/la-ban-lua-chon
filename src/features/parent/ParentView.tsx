@@ -24,6 +24,7 @@ import {
 import { CompassLogo } from "../../components/CompassLogo";
 import { AccountMenu } from "../../components/AccountMenu";
 import { StudentSummaryReport } from "../student-journey/StudentSummaryReport";
+import { sanitizeInterestQuiz } from "../../data/interestQuiz";
 import { MAX_CHILDREN_PER_PARENT, type SchoolRoster } from "../../data/schoolClasses";
 import type {
   AppSettings,
@@ -31,6 +32,7 @@ import type {
   JourneyStep,
   Meeting,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
 
 const PARENT_ARTICLE1_TIPS = [
@@ -60,7 +62,7 @@ interface ParentViewProps {
   student: Student;
   meetings: Meeting[];
   settings: AppSettings;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
   onUpdateMeeting?: (meeting: Meeting) => void;
   onOpenHowAIWorks?: () => void;
   onToggleDarkMode: () => void;
@@ -245,13 +247,16 @@ export const ParentView: React.FC<ParentViewProps> = ({
       hour: "2-digit",
       minute: "2-digit",
     });
-    onUpdateStudent({
-      ...student,
-      commitment: {
-        ...student.commitment,
-        parentConfirmedAt: now,
-      },
-    });
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: {
+          ...latest.commitment,
+          parentConfirmedAt: now,
+        },
+      }),
+      student.id
+    );
   };
 
   return (
@@ -422,10 +427,12 @@ export const ParentView: React.FC<ParentViewProps> = ({
               <p className="font-semibold mt-1">
                 {!student.shareWithParent
                   ? "Chờ con bật chia sẻ hồ sơ"
-                  : student.commitment.parentConfirmedAt
-                  ? `Phụ huynh đã xác nhận (${student.commitment.parentConfirmedAt})`
+                  : student.commitment.studentConfirmedAt
+                  ? student.commitment.parentConfirmedAt
+                    ? `Đã hoàn thành cam kết · Phụ huynh xác nhận lúc ${student.commitment.parentConfirmedAt}`
+                    : `Đã hoàn thành cam kết · Con xác nhận lúc ${student.commitment.studentConfirmedAt}`
                   : student.commitment.chosenOption
-                  ? "Đang chờ phụ huynh xác nhận đồng hành"
+                  ? "Con đã chốt phương án, chờ xác nhận phiếu cam kết"
                   : "Con đang ở các bước tìm hiểu trước khi chốt"}
               </p>
             </div>
@@ -572,6 +579,84 @@ export const ParentView: React.FC<ParentViewProps> = ({
                   )}
                 </div>
               </div>
+
+              {(() => {
+                const quiz = sanitizeInterestQuiz(student.profile.interestQuiz);
+                if (!quiz) return null;
+                const blocks = [
+                  {
+                    title:
+                      "1. Kiểu MBTI, mã Holland & cách hình thành từ lựa chọn của con",
+                    text: quiz.analysis.personality,
+                  },
+                  {
+                    title: "2. Nhóm sở thích & hứng thú nghề nghiệp nổi trội",
+                    text: quiz.analysis.interests,
+                  },
+                  quiz.analysis.careerFit
+                    ? {
+                        title:
+                          "3. Đối chiếu nhóm ngành & môi trường làm việc phù hợp",
+                        text: quiz.analysis.careerFit,
+                      }
+                    : null,
+                  quiz.analysis.advice
+                    ? {
+                        title: "4. Lời khuyên cá nhân hóa cho con",
+                        text: quiz.analysis.advice,
+                      }
+                    : null,
+                  {
+                    title: "5. Gợi mở môi trường học tập & hướng khám phá tiếp theo",
+                    text: quiz.analysis.environment,
+                  },
+                ].filter(
+                  (item): item is { title: string; text: string } => Boolean(item)
+                );
+                return (
+                  <div className="p-4 rounded-xl bg-[#FDF7FA] dark:bg-[#0F171E] border border-[#EFCFE3] dark:border-slate-700 space-y-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold">
+                        Hồ sơ hứng thú nghề nghiệp (20 câu)
+                      </p>
+                      <span className="px-2 py-0.5 rounded-full bg-[#EAF2D7] text-[11px] font-bold text-[#223A1E]">
+                        Mã Holland: {quiz.hollandCode}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#17222C] text-[11px] font-semibold text-[#9D2950] dark:text-[#EA9AB2]">
+                        MBTI: {quiz.mbtiType}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-[#17222C] text-[10px] font-semibold text-slate-500 dark:text-slate-300">
+                        {quiz.analysis.source === "ai"
+                          ? "AI phân tích"
+                          : "Phân tích dự phòng khi AI chưa kết nối"}
+                      </span>
+                    </div>
+                    {quiz.hollandTieNote && (
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        <span className="font-semibold">
+                          Cách xếp hạng Holland:{" "}
+                        </span>
+                        {quiz.hollandTieNote}
+                      </p>
+                    )}
+                    <div className="space-y-2">
+                      {blocks.map((block) => (
+                        <div key={block.title} className="space-y-0.5">
+                          <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                            {block.title}
+                          </p>
+                          <p className="leading-relaxed text-slate-700 dark:text-slate-200">
+                            {block.text}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Hoàn thành lúc: {quiz.completedAt}
+                    </p>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-2">
                 <h3 className="text-sm font-bold">

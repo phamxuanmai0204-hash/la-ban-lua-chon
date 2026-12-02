@@ -12,6 +12,7 @@ import type {
   QualitativeLevel,
   RubricCriterionKey,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
 
 interface RubricAssessmentProps {
@@ -19,7 +20,7 @@ interface RubricAssessmentProps {
   students: Student[];
   selectedStudentId: string;
   onSelectStudentId?: (id: string) => void;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
 }
 
 const LEVEL_HEIGHT_CLASS: Record<QualitativeLevel, string> = {
@@ -47,16 +48,19 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
     key: RubricCriterionKey,
     level: QualitativeLevel
   ) => {
-    onUpdateStudent({
-      ...student,
-      assessment: {
-        ...student.assessment,
-        [period]: {
-          ...student.assessment[period],
-          [key]: level,
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        assessment: {
+          ...latest.assessment,
+          [period]: {
+            ...latest.assessment[period],
+            [key]: level,
+          },
         },
-      },
-    });
+      }),
+      student.id
+    );
   };
 
   const handleCriterionEvidenceChange = (
@@ -64,35 +68,41 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
     key: RubricCriterionKey,
     evidenceText: string
   ) => {
-    onUpdateStudent({
-      ...student,
-      assessment: {
-        ...student.assessment,
-        [period]: {
-          ...student.assessment[period],
-          criterionEvidence: {
-            ...(student.assessment[period].criterionEvidence || {}),
-            [key]: evidenceText,
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        assessment: {
+          ...latest.assessment,
+          [period]: {
+            ...latest.assessment[period],
+            criterionEvidence: {
+              ...(latest.assessment[period].criterionEvidence || {}),
+              [key]: evidenceText,
+            },
           },
         },
-      },
-    });
+      }),
+      student.id
+    );
   };
 
   const handleStudentSelfLevelChange = (
     key: RubricCriterionKey,
     level: QualitativeLevel
   ) => {
-    onUpdateStudent({
-      ...student,
-      assessment: {
-        ...student.assessment,
-        studentSelf: {
-          ...student.assessment.studentSelf,
-          [key]: level,
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        assessment: {
+          ...latest.assessment,
+          studentSelf: {
+            ...latest.assessment.studentSelf,
+            [key]: level,
+          },
         },
-      },
-    });
+      }),
+      student.id
+    );
   };
 
   // Build quick-pick evidence sources from student's own timeline
@@ -503,18 +513,22 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
               id="rubric-notes"
               rows={2}
               value={student.assessment[periodTab].notes || ""}
-              onChange={(e) =>
-                onUpdateStudent({
-                  ...student,
-                  assessment: {
-                    ...student.assessment,
-                    [periodTab]: {
-                      ...student.assessment[periodTab],
-                      notes: e.target.value,
+              onChange={(e) => {
+                const value = e.target.value;
+                onUpdateStudent(
+                  (latest) => ({
+                    ...latest,
+                    assessment: {
+                      ...latest.assessment,
+                      [periodTab]: {
+                        ...latest.assessment[periodTab],
+                        notes: value,
+                      },
                     },
-                  },
-                })
-              }
+                  }),
+                  student.id
+                );
+              }}
               placeholder="Ghi nhận quan sát bằng lời về quá trình thay đổi của học sinh..."
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#E27396]"
             />
@@ -528,18 +542,22 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
               id="rubric-evidence"
               rows={2}
               value={student.assessment[periodTab].evidence || ""}
-              onChange={(e) =>
-                onUpdateStudent({
-                  ...student,
-                  assessment: {
-                    ...student.assessment,
-                    [periodTab]: {
-                      ...student.assessment[periodTab],
-                      evidence: e.target.value,
+              onChange={(e) => {
+                const value = e.target.value;
+                onUpdateStudent(
+                  (latest) => ({
+                    ...latest,
+                    assessment: {
+                      ...latest.assessment,
+                      [periodTab]: {
+                        ...latest.assessment[periodTab],
+                        evidence: value,
+                      },
                     },
-                  },
-                })
-              }
+                  }),
+                  student.id
+                );
+              }}
               placeholder="Ví dụ: Bài nhật ký tham quan xưởng, bảng lọc tự loại phương án, phiếu cam kết..."
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#E27396]"
             />

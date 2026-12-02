@@ -1,4 +1,3 @@
-import { HOLLAND_GROUPS } from "../data/hollandGroups";
 import { sanitizeInterestQuiz } from "../data/interestQuiz";
 import { HOMEROOM_TEACHER_USERNAME } from "../services/authValidation";
 import type {
@@ -116,12 +115,13 @@ export function buildStudentSummary(
   );
   const interestQuiz = sanitizeInterestQuiz(student.profile.interestQuiz);
   const interestHollandGroups = interestQuiz
-    ? interestQuiz.hollandTop
-        .map(
-          (id) =>
-            `${HOLLAND_GROUPS[id].name} (${interestQuiz.scores.holland[id]} điểm)`
-        )
+    ? interestQuiz.hollandRanking
+        .slice(0, 3)
+        .map((group) => `${group.letter} – ${group.name} (${group.score} điểm)`)
         .join(", ")
+    : "";
+  const interestHollandText = interestQuiz
+    ? `Mã Holland ${interestQuiz.hollandCode}: ${interestHollandGroups}`
     : "";
 
   const criteria = student.criteria.map((c) => c.label);
@@ -310,7 +310,7 @@ export function buildStudentSummary(
         "Giáo viên chưa ghi lưu ý."
       ),
       holland: interestQuiz
-        ? interestHollandGroups
+        ? interestHollandText
         : joinNonEmpty(
             [student.profile.hollandSummaryText],
             "Chưa có kết quả Holland."
@@ -321,7 +321,10 @@ export function buildStudentSummary(
             interestAnalysis: {
               personality: interestQuiz.analysis.personality,
               interests: interestQuiz.analysis.interests,
+              careerFit: interestQuiz.analysis.careerFit,
+              advice: interestQuiz.analysis.advice,
               environment: interestQuiz.analysis.environment,
+              hollandCode: interestQuiz.hollandCode,
               source: interestQuiz.analysis.source,
               completedAt: interestQuiz.completedAt,
             },

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,6 +6,8 @@ import {
   Briefcase,
   CheckCircle2,
   Compass,
+  GraduationCap,
+  Lightbulb,
   Loader2,
   RotateCcw,
   Sparkles,
@@ -19,53 +21,53 @@ import {
   hollandGroupNames,
   sanitizeInterestQuiz,
 } from "../../data/interestQuiz";
-import { HOLLAND_GROUPS } from "../../data/hollandGroups";
 import { requestInterestProfileAnalysis } from "../../services/ai";
 import type {
-  HollandGroupId,
   InterestQuizAnswer,
   InterestQuizResult,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
 
 interface InterestQuizProps {
   student: Student;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
 }
 
-const MBTI_ROWS: {
-  key: keyof InterestQuizResult["mbtiDetail"];
-  label: string;
-  pair: string;
-}[] = [
-  { key: "EI", label: "Hướng năng lượng", pair: "E / I" },
-  { key: "SN", label: "Cách tiếp nhận thông tin", pair: "S / N" },
-  { key: "TF", label: "Cách ra quyết định", pair: "T / F" },
-  { key: "JP", label: "Cách sắp xếp công việc", pair: "J / P" },
-];
-
 const ANALYSIS_BLOCKS: {
-  key: "personality" | "interests" | "environment";
+  key: "personality" | "interests" | "careerFit" | "advice" | "environment";
   title: string;
   icon: React.ComponentType<{ className?: string }>;
   accent: string;
 }[] = [
   {
     key: "personality",
-    title: "Đặc điểm tính cách & cách tư duy nổi bật (MBTI)",
+    title: "1. Kiểu tính cách MBTI & mã Holland hình thành từ lựa chọn của em",
     icon: Brain,
     accent: "bg-[#B3DEE2]/45 text-[#133C42]",
   },
   {
     key: "interests",
-    title: "Nhóm sở thích & hứng thú nghề nghiệp nổi trội (Holland)",
+    title: "2. Nhóm sở thích & hứng thú nghề nghiệp nổi trội (Holland)",
     icon: Briefcase,
     accent: "bg-[#EFCFE3]/70 text-[#4A1A2C]",
   },
   {
-    key: "environment",
-    title: "Gợi mở môi trường học tập & hướng khám phá tiếp theo",
+    key: "careerFit",
+    title: "3. Đối chiếu nhóm ngành & môi trường làm việc phù hợp",
     icon: Compass,
+    accent: "bg-[#FCE7CF] text-[#5A3410]",
+  },
+  {
+    key: "advice",
+    title: "4. Lời khuyên cá nhân hóa cho em",
+    icon: Lightbulb,
+    accent: "bg-[#FFF3C4] text-[#5A4300]",
+  },
+  {
+    key: "environment",
+    title: "5. Gợi mở môi trường học tập & hướng khám phá tiếp theo",
+    icon: GraduationCap,
     accent: "bg-[#EAF2D7] text-[#223A1E]",
   },
 ];
@@ -74,13 +76,42 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
   student,
   onUpdateStudent,
 }) => {
-  const savedResult = sanitizeInterestQuiz(student.profile.interestQuiz);
+  // Giữ bản kết quả vừa tính trong state cục bộ để màn hình kết quả không bị
+  // làn đồng bộ nền cũ ghi đè ngay sau khi nộp bài. Chỉ xoá khi bấm "Làm lại".
+  const [justFinished, setJustFinished] =
+    useState<InterestQuizResult | null>(null);
+  const savedResult =
+    justFinished ?? sanitizeInterestQuiz(student.profile.interestQuiz);
   const [mode, setMode] = useState<"overview" | "quiz" | "analyzing">(
     "overview"
   );
   const [answers, setAnswers] = useState<Record<string, "A" | "B">>({});
   const [index, setIndex] = useState(0);
   const [notice, setNotice] = useState("");
+  const finishingRef = useRef(false);
+  const healedRef = useRef<string | null>(null);
+
+  // Nếu hồ sơ trong state bị luồng đồng bộ khác làm mất kết quả vừa nộp, ghi
+  // lại đúng một lần từ bản local (không ghi đè khi hồ sơ đã có kết quả khác).
+  useEffect(() => {
+    if (!justFinished) return;
+    if (healedRef.current === justFinished.completedAt) return;
+    const stored = sanitizeInterestQuiz(student.profile.interestQuiz);
+    if (stored) return;
+    healedRef.current = justFinished.completedAt;
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        profile: {
+          ...latest.profile,
+          interestQuiz: justFinished,
+          hollandSelectedIds: justFinished.hollandTop,
+          hollandSummaryText: justFinished.summaryText,
+        },
+      }),
+      student.id
+    );
+  }, [justFinished, student, onUpdateStudent]);
 
   const question = INTEREST_QUIZ_QUESTIONS[index];
   const selected = question ? answers[question.id] : undefined;
@@ -92,6 +123,9 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
     setAnswers({});
     setIndex(0);
     setNotice("");
+    setJustFinished(null);
+    healedRef.current = null;
+    finishingRef.current = false;
     setMode("quiz");
   };
 
@@ -108,25 +142,65 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
     });
 
   const finishQuiz = async () => {
+    if (finishingRef.current) return;
     const answerList = collectAnswers();
     if (answerList.length < INTEREST_QUIZ_QUESTIONS.length) {
       setNotice("Em cần trả lời đủ 20 câu trước khi xem phân tích.");
       return;
     }
 
+    finishingRef.current = true;
     setNotice("");
     setMode("analyzing");
     const evaluation = evaluateInterestQuiz(answerList);
     let analysis;
     try {
+      const answerDetails = answerList.flatMap((answer) => {
+        const question = INTEREST_QUIZ_QUESTIONS.find(
+          (item) => item.id === answer.questionId
+        );
+        const option = question?.options.find(
+          (candidate) => candidate.key === answer.choice
+        );
+        if (!question || !option) return [];
+        return [
+          {
+            question: question.prompt,
+            choice: option.key,
+            choiceText: option.text,
+          },
+        ];
+      });
       const aiAnalysis = await requestInterestProfileAnalysis({
         studentCode: student.fullName,
+        className: student.className,
         mbtiType: evaluation.mbtiType,
         mbtiDetail: evaluation.mbtiDetail,
-        hollandTop: evaluation.hollandTop.map((id) => ({
-          name: requireHollandName(id),
-          score: evaluation.scores.holland[id],
+        mbtiPairs: evaluation.mbtiPairs.map((pair) => ({
+          pair: pair.pair,
+          label: pair.label,
+          left: pair.left,
+          right: pair.right,
+          leftScore: pair.leftScore,
+          rightScore: pair.rightScore,
+          leftPercent: pair.leftPercent,
+          rightPercent: pair.rightPercent,
+          dominant: pair.dominant,
         })),
+        hollandCode: evaluation.hollandCode,
+        hollandRanking: evaluation.hollandRanking.map((group) => ({
+          letter: group.letter,
+          name: group.name,
+          score: group.score,
+        })),
+        hollandTop: evaluation.hollandRanking.slice(0, 3).map((group) => ({
+          letter: group.letter,
+          name: group.name,
+          score: group.score,
+        })),
+        hollandTieNote: evaluation.hollandTieNote,
+        mbtiTieNote: evaluation.mbtiTieNote,
+        answers: answerDetails,
       });
       analysis = {
         ...aiAnalysis,
@@ -140,20 +214,27 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
         }),
       };
     } catch {
-      analysis = buildFallbackInterestAnalysis(evaluation);
+      analysis = buildFallbackInterestAnalysis(evaluation, answerList);
     }
 
     const result = buildInterestQuizResult(answerList, analysis);
-    onUpdateStudent({
-      ...student,
-      profile: {
-        ...student.profile,
-        interestQuiz: result,
-        hollandSelectedIds: result.hollandTop,
-        hollandSummaryText: result.summaryText,
-      },
-    });
+    // Đặt bản kết quả vào state cục bộ trước để màn hình hiển thị ngay, sau đó
+    // mới ghi vào hồ sơ học sinh (state chung + persist/đồng bộ nền).
+    setJustFinished(result);
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        profile: {
+          ...latest.profile,
+          interestQuiz: result,
+          hollandSelectedIds: result.hollandTop,
+          hollandSummaryText: result.summaryText,
+        },
+      }),
+      student.id
+    );
     setMode("overview");
+    finishingRef.current = false;
   };
 
   if (mode === "analyzing") {
@@ -165,9 +246,11 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
           </div>
           <h3 className="text-lg font-bold">Đang tổng hợp kết quả khám phá bản thân</h3>
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            Hệ thống đang tính điểm Holland, so sánh 4 cặp xu hướng MBTI và nhờ AI
-            diễn giải thành 3 khối nhận định gợi mở. Nếu AI tạm mất kết nối, hệ
-            thống sẽ tự dùng bản phân tích dự phòng để em vẫn có kết quả.
+            Hệ thống đang tính điểm 6 nhóm Holland, ghép mã Holland 3 chữ cái,
+            so sánh 4 cặp xu hướng MBTI để ghép kiểu 4 chữ cái, rồi nhờ AI diễn
+            giải thành các khối nhận định riêng cho chính bài làm của em. Nếu AI
+            tạm mất kết nối, hệ thống sẽ tự dựng bản phân tích dự phòng theo đúng
+            mã của em để em vẫn có kết quả.
           </p>
         </div>
       </section>
@@ -325,59 +408,111 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
         <div className="rounded-2xl bg-gradient-to-br from-[#EFCFE3]/60 via-[#EA9AB2]/25 to-[#B3DEE2]/35 dark:from-[#E27396]/15 dark:via-[#17222C] dark:to-[#B3DEE2]/10 border border-[#EA9AB2]/50 dark:border-slate-700 p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-3">
             <span className="px-3 py-1.5 rounded-full bg-white/80 dark:bg-[#0F171E] text-sm font-bold text-[#9D2950] dark:text-[#EA9AB2]">
-              Xu hướng MBTI: {savedResult.mbtiType}
+              Kiểu MBTI: {savedResult.mbtiType}
             </span>
-            <span className="px-3 py-1.5 rounded-full bg-[#EAF2D7] text-sm font-semibold text-[#223A1E]">
-              Holland nổi trội: {hollandGroupNames(savedResult.hollandTop)}
+            <span className="px-3 py-1.5 rounded-full bg-[#EAF2D7] text-sm font-bold text-[#223A1E]">
+              Mã Holland: {savedResult.hollandCode}
+            </span>
+            <span className="px-3 py-1.5 rounded-full bg-white/70 dark:bg-[#0F171E] text-xs font-semibold text-[#4A1A2C] dark:text-[#EFCFE3]">
+              Nổi trội: {hollandGroupNames(savedResult.hollandTop)}
             </span>
             <span className="px-3 py-1.5 rounded-full bg-white/70 dark:bg-[#0F171E] text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               {savedResult.analysis.source === "ai"
-                ? "Phân tích bởi AI"
-                : "Phân tích dự phòng khi AI chưa kết nối"}
+                ? "Phân tích cá nhân hóa bởi AI"
+                : "Phân tích dự phòng theo mã của em khi AI chưa kết nối"}
             </span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
             {formatMbtiDetail(savedResult.mbtiDetail)}
           </p>
+          {savedResult.hollandTieNote && (
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <span className="font-semibold">Cách xếp hạng Holland: </span>
+              {savedResult.hollandTieNote}
+            </p>
+          )}
+          {savedResult.mbtiTieNote && (
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <span className="font-semibold">Lưu ý cặp MBTI cân bằng: </span>
+              {savedResult.mbtiTieNote}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              Điểm Holland
+              Xếp hạng 6 nhóm Holland (mã {savedResult.hollandCode})
             </p>
-            {savedResult.hollandTop.map((id) => (
-              <div key={id} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold">{requireHollandName(id)}</span>
-                  <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                    {savedResult.scores.holland[id]} điểm
+            {savedResult.hollandRanking.map((group, index) => (
+              <div key={group.id} className="space-y-1">
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="font-semibold">
+                    <span className="inline-flex w-5 h-5 mr-1.5 items-center justify-center rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      {group.letter}
+                    </span>
+                    {index < 3 ? `${index + 1}. ` : ""}
+                    {group.name}
+                  </span>
+                  <span className="tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                    {group.score} điểm
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#E27396]"
+                    className={`h-full rounded-full ${
+                      index < 3 ? "bg-[#E27396]" : "bg-slate-300 dark:bg-slate-600"
+                    }`}
                     style={{
-                      width: `${(savedResult.scores.holland[id] / 4) * 100}%`,
+                      width: `${(group.score / 4) * 100}%`,
                     }}
                   />
                 </div>
               </div>
             ))}
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2.5">
             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
               4 cặp xu hướng MBTI
             </p>
-            {MBTI_ROWS.map((row) => (
-              <div key={row.key} className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-600 dark:text-slate-300">{row.label}</span>
-                <span className="font-bold text-[#9D2950] dark:text-[#EA9AB2]">
-                  {savedResult.mbtiDetail[row.key]}{" "}
-                  <span className="font-normal text-slate-400">
-                    trong cặp {row.pair}
+            {savedResult.mbtiPairs.map((pair) => (
+              <div key={pair.pair} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {pair.label}
                   </span>
-                </span>
+                  <span className="font-semibold tabular-nums">
+                    <span
+                      className={
+                        pair.dominant === pair.left
+                          ? "font-bold text-[#9D2950] dark:text-[#EA9AB2]"
+                          : "text-slate-500 dark:text-slate-400"
+                      }
+                    >
+                      {pair.left} {pair.leftScore} ({pair.leftPercent}%)
+                    </span>
+                    <span className="text-slate-400"> · </span>
+                    <span
+                      className={
+                        pair.dominant === pair.right
+                          ? "font-bold text-[#9D2950] dark:text-[#EA9AB2]"
+                          : "text-slate-500 dark:text-slate-400"
+                      }
+                    >
+                      {pair.right} {pair.rightScore} ({pair.rightPercent}%)
+                    </span>
+                  </span>
+                </div>
+                <div className="flex h-2 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full bg-[#EA9AB2]"
+                    style={{ width: `${pair.leftPercent}%` }}
+                  />
+                  <div
+                    className="h-full bg-[#B3DEE2]"
+                    style={{ width: `${pair.rightPercent}%` }}
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -385,6 +520,8 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
 
         <div className="space-y-3">
           {ANALYSIS_BLOCKS.map((block) => {
+            const text = savedResult.analysis[block.key];
+            if (!text) return null;
             const Icon = block.icon;
             return (
               <div
@@ -400,7 +537,7 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
                   <p className="text-sm font-bold leading-snug">{block.title}</p>
                 </div>
                 <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                  {savedResult.analysis[block.key]}
+                  {text}
                 </p>
               </div>
             );
@@ -442,13 +579,13 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
         </p>
         <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-600 dark:text-slate-300">
           <li className="rounded-lg bg-white/80 dark:bg-[#17222C] border border-slate-200 dark:border-slate-700 p-3">
-            Holland gợi ý 2–3 nhóm hứng thú nổi trội.
+            Holland xếp hạng 6 nhóm và ghép mã 3 chữ cái trội nhất.
           </li>
           <li className="rounded-lg bg-white/80 dark:bg-[#17222C] border border-slate-200 dark:border-slate-700 p-3">
-            MBTI so sánh 4 cặp xu hướng E–I, S–N, T–F, J–P.
+            MBTI so sánh 4 cặp xu hướng E–I, S–N, T–F, J–P thành kiểu 4 chữ cái.
           </li>
           <li className="rounded-lg bg-white/80 dark:bg-[#17222C] border border-slate-200 dark:border-slate-700 p-3">
-            AI diễn giải thành 3 khối nhận định gợi mở.
+            AI diễn giải thành 5 khối nhận định riêng cho bài làm của em.
           </li>
         </ul>
       </div>
@@ -464,7 +601,3 @@ export const InterestQuiz: React.FC<InterestQuizProps> = ({
     </section>
   );
 };
-
-function requireHollandName(id: HollandGroupId): string {
-  return HOLLAND_GROUPS[id].name;
-}

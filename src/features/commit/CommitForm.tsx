@@ -12,11 +12,18 @@ import {
   Printer,
   Bell,
 } from "lucide-react";
-import type { JourneyStep, Student } from "../../types";
+import type {
+  JourneyStep,
+  Student,
+  StudentUpdateHandler,
+} from "../../types";
+
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 interface CommitFormProps {
   student: Student;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
   onTriggerAIChangeCheck: (newChoice: string) => Promise<void>;
   onRecognitionMessage: (msg: string) => void;
   onStepCompleted: (step: JourneyStep, message: string) => void;
@@ -42,7 +49,31 @@ export const CommitForm: React.FC<CommitFormProps> = ({
   const [newTaskDueDate, setNewTaskDueDate] = useState("");
   const [showChangePrompt, setShowChangePrompt] = useState(false);
   const [pendingNewChoice, setPendingNewChoice] = useState("");
+  const [optionDraft, setOptionDraft] = useState(commitment.chosenOption);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Ô nhập tên phương án giữ bản nháp riêng để từng phím gõ không bị làn đồng
+  // bộ nền/ghi đè state chen ngang làm mất chữ.
+  useEffect(() => {
+    setOptionDraft(commitment.chosenOption);
+  }, [commitment.chosenOption]);
+
+  const commitOptionDraft = () => {
+    const value = optionDraft.trim();
+    if (value === commitment.chosenOption) return;
+    if (commitment.studentConfirmedAt) {
+      setPendingNewChoice(value);
+      setShowChangePrompt(true);
+      return;
+    }
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: { ...latest.commitment, chosenOption: value },
+      }),
+      student.id
+    );
+  };
 
   useEffect(() => {
     if (!focusSection) return;
@@ -61,6 +92,14 @@ export const CommitForm: React.FC<CommitFormProps> = ({
   const activeConsidered = student.consideredOptions.filter(
     (o) => o.status !== "Tạm gác lại"
   );
+
+  const slipStudentName = (() => {
+    const fromCommitment = commitment.studentFullName.trim();
+    const fromProfile = student.fullName.trim();
+    if (!fromCommitment) return fromProfile;
+    if (!fromProfile || fromCommitment === fromProfile) return fromCommitment;
+    return `${fromCommitment} · ${fromProfile}`;
+  })();
 
   const isNearDeadline = (() => {
     if (!commitment.deadlineDate || commitment.studentConfirmedAt) return false;
@@ -93,90 +132,107 @@ export const CommitForm: React.FC<CommitFormProps> = ({
       return;
     }
 
-    onUpdateStudent({
-      ...student,
-      currentStep: student.currentStep === "CAM KẾT" ? "CAM KẾT" : "CHỐT",
-      commitment: {
-        ...commitment,
-        chosenOption: title,
-      },
-    });
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        currentStep: latest.currentStep === "CAM KẾT" ? "CAM KẾT" : "CHỐT",
+        commitment: {
+          ...latest.commitment,
+          chosenOption: title,
+        },
+      }),
+      student.id
+    );
   };
 
   const handleConfirmChangeAfterCommit = async () => {
-    const updated: Student = {
-      ...student,
-      commitment: {
-        ...commitment,
-        chosenOption: pendingNewChoice,
-        studentConfirmedAt: null,
-        parentConfirmedAt: null,
-        teacherConfirmedAt: null,
-      },
-      signals: {
-        ...student.signals,
-        changeOptionCount: student.signals.changeOptionCount + 1,
-        addedAfterCommit: true,
-      },
-    };
-    onUpdateStudent(updated);
+    const nextChoice = pendingNewChoice;
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: {
+          ...latest.commitment,
+          chosenOption: nextChoice,
+          studentConfirmedAt: null,
+          parentConfirmedAt: null,
+          teacherConfirmedAt: null,
+        },
+        signals: {
+          ...latest.signals,
+          changeOptionCount: latest.signals.changeOptionCount + 1,
+          addedAfterCommit: true,
+        },
+      }),
+      student.id
+    );
     setShowChangePrompt(false);
-    await onTriggerAIChangeCheck(pendingNewChoice);
+    await onTriggerAIChangeCheck(nextChoice);
     setPendingNewChoice("");
   };
 
   const handleToggleTask = (taskId: string) => {
-    onUpdateStudent({
-      ...student,
-      commitment: {
-        ...commitment,
-        actionPlan: commitment.actionPlan.map((t) =>
-          t.id === taskId ? { ...t, done: !t.done } : t
-        ),
-      },
-    });
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: {
+          ...latest.commitment,
+          actionPlan: latest.commitment.actionPlan.map((t) =>
+            t.id === taskId ? { ...t, done: !t.done } : t
+          ),
+        },
+      }),
+      student.id
+    );
   };
 
   const handleAddTask = () => {
     const clean = newTaskTitle.trim();
     if (!clean) return;
-    onUpdateStudent({
-      ...student,
-      commitment: {
-        ...commitment,
-        actionPlan: [
-          ...commitment.actionPlan,
-          {
-            id: `t-${Date.now()}`,
-            title: clean,
-            dueDate: newTaskDueDate || undefined,
-            done: false,
-          },
-        ],
-      },
-    });
+    const dueDate = newTaskDueDate || undefined;
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: {
+          ...latest.commitment,
+          actionPlan: [
+            ...latest.commitment.actionPlan,
+            {
+              id: newId("t"),
+              title: clean,
+              dueDate,
+              done: false,
+            },
+          ],
+        },
+      }),
+      student.id
+    );
     setNewTaskTitle("");
     setNewTaskDueDate("");
   };
 
   const handleUpdateTaskDueDate = (taskId: string, dueDate: string) => {
-    onUpdateStudent({
-      ...student,
-      commitment: {
-        ...commitment,
-        actionPlan: commitment.actionPlan.map((t) =>
-          t.id === taskId ? { ...t, dueDate: dueDate || undefined } : t
-        ),
-      },
-    });
+    onUpdateStudent(
+      (latest) => ({
+        ...latest,
+        commitment: {
+          ...latest.commitment,
+          actionPlan: latest.commitment.actionPlan.map((t) =>
+            t.id === taskId ? { ...t, dueDate: dueDate || undefined } : t
+          ),
+        },
+      }),
+      student.id
+    );
   };
 
   const handleStudentConfirmSlip = () => {
-    if (!commitment.chosenOption.trim()) {
+    const chosenOption = optionDraft.trim() || commitment.chosenOption.trim();
+    if (!chosenOption) {
       setValidationError("Em hãy chọn một phương án trước khi xác nhận nhé.");
       return;
     }
-    if (!commitment.reasonInOwnWords.trim()) {
+    if (!(commitment.reasonInOwnWords ?? "").trim()) {
       setValidationError(
         "Em hãy viết lá thư gửi chính mình nêu lí do lựa chọn ở mục 1 trước khi kí cam kết nhé."
       );
@@ -191,21 +247,34 @@ export const CommitForm: React.FC<CommitFormProps> = ({
       minute: "2-digit",
     });
 
-    onUpdateStudent({
-      ...student,
-      currentStep: "CAM KẾT",
-      consideredOptions: student.consideredOptions.map((o) =>
-        o.title === commitment.chosenOption ? { ...o, status: "Đã chọn" } : o
-      ),
-      commitment: {
-        ...commitment,
-        studentConfirmedAt: now,
+    // Ghi nhận xác nhận điện tử, đánh dấu hoàn tất CHỐT + CAM KẾT và mở chia sẻ
+    // hồ sơ tổng hợp cho giáo viên/phụ huynh ngay trong cùng một lần cập nhật.
+    onUpdateStudent(
+      (latest) => {
+        const completedSet = new Set<JourneyStep>(latest.completedSteps ?? []);
+        completedSet.add("CHỐT");
+        completedSet.add("CAM KẾT");
+        return {
+          ...latest,
+          currentStep: "CAM KẾT",
+          shareWithParent: true,
+          completedSteps: Array.from(completedSet),
+          consideredOptions: latest.consideredOptions.map((o) =>
+            o.title === chosenOption ? { ...o, status: "Đã chọn" } : o
+          ),
+          commitment: {
+            ...latest.commitment,
+            chosenOption,
+            studentConfirmedAt: now,
+          },
+        };
       },
-    });
+      student.id
+    );
 
     onStepCompleted(
-      "CHỐT",
-      "Em đã tự viết lá thư lí do cho chính mình và chốt phương án rõ ràng."
+      "CAM KẾT",
+      "Em đã xác nhận phiếu cam kết điện tử và hoàn tất cả 5 bước của hành trình."
     );
     onRecognitionMessage(
       "Em đã tự viết được lá thư cho chính mình và kí xác nhận lựa chọn — đây là bước tiến rất vững vàng."
@@ -283,12 +352,16 @@ export const CommitForm: React.FC<CommitFormProps> = ({
               id="self-deadline"
               type="date"
               value={commitment.deadlineDate}
-              onChange={(e) =>
-                onUpdateStudent({
-                  ...student,
-                  commitment: { ...commitment, deadlineDate: e.target.value },
-                })
-              }
+              onChange={(e) => {
+                const value = e.target.value;
+                onUpdateStudent(
+                  (latest) => ({
+                    ...latest,
+                    commitment: { ...latest.commitment, deadlineDate: value },
+                  }),
+                  student.id
+                );
+              }}
               className="min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] px-3 py-1.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#E27396]"
             />
           </div>
@@ -327,20 +400,13 @@ export const CommitForm: React.FC<CommitFormProps> = ({
               <input
                 id="chosen-option-custom"
                 type="text"
-                value={commitment.chosenOption}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (
-                    commitment.studentConfirmedAt &&
-                    val !== commitment.chosenOption
-                  ) {
-                    setPendingNewChoice(val);
-                    setShowChangePrompt(true);
-                  } else {
-                    onUpdateStudent({
-                      ...student,
-                      commitment: { ...commitment, chosenOption: val },
-                    });
+                value={optionDraft}
+                onChange={(e) => setOptionDraft(e.target.value)}
+                onBlur={commitOptionDraft}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitOptionDraft();
                   }
                 }}
                 placeholder="Ví dụ: Trung cấp nghề Điện (kết hợp văn hóa THPT)"
@@ -404,7 +470,10 @@ export const CommitForm: React.FC<CommitFormProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setShowChangePrompt(false)}
+                onClick={() => {
+                  setShowChangePrompt(false);
+                  setOptionDraft(commitment.chosenOption);
+                }}
                 className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#17222C] text-xs sm:text-sm font-medium cursor-pointer"
               >
                 Giữ nguyên phương án hiện tại
@@ -433,15 +502,21 @@ export const CommitForm: React.FC<CommitFormProps> = ({
                 key={prompt}
                 type="button"
                 onClick={() =>
-                  onUpdateStudent({
-                    ...student,
-                    commitment: {
-                      ...commitment,
-                      reasonInOwnWords: commitment.reasonInOwnWords.trim()
-                        ? `${commitment.reasonInOwnWords.trim()} ${prompt}`
-                        : prompt,
+                  onUpdateStudent(
+                    (latest) => {
+                      const letter = latest.commitment.reasonInOwnWords;
+                      return {
+                        ...latest,
+                        commitment: {
+                          ...latest.commitment,
+                          reasonInOwnWords: letter.trim()
+                            ? `${letter.trim()} ${prompt}`
+                            : prompt,
+                        },
+                      };
                     },
-                  })
+                    student.id
+                  )
                 }
                 className="text-left min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#17222C] hover:border-[#E27396] text-xs leading-relaxed cursor-pointer"
               >
@@ -453,12 +528,19 @@ export const CommitForm: React.FC<CommitFormProps> = ({
             id="reason-own-words"
             rows={4}
             value={commitment.reasonInOwnWords}
-            onChange={(e) =>
-              onUpdateStudent({
-                ...student,
-                commitment: { ...commitment, reasonInOwnWords: e.target.value },
-              })
-            }
+            onChange={(e) => {
+              const value = e.target.value;
+              onUpdateStudent(
+                (latest) => ({
+                  ...latest,
+                  commitment: {
+                    ...latest.commitment,
+                    reasonInOwnWords: value,
+                  },
+                }),
+                student.id
+              );
+            }}
             placeholder="Em viết lá thư của mình ở đây..."
             className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#17222C] p-3.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E27396]"
           />
@@ -482,12 +564,16 @@ export const CommitForm: React.FC<CommitFormProps> = ({
             id="premortem-input"
             rows={2}
             value={commitment.preMortemNote || ""}
-            onChange={(e) =>
-              onUpdateStudent({
-                ...student,
-                commitment: { ...commitment, preMortemNote: e.target.value },
-              })
-            }
+            onChange={(e) => {
+              const value = e.target.value;
+              onUpdateStudent(
+                (latest) => ({
+                  ...latest,
+                  commitment: { ...latest.commitment, preMortemNote: value },
+                }),
+                student.id
+              );
+            }}
             placeholder="Ví dụ: Nếu học thực hành thời gian đầu thấy khó hoặc nghe bạn rủ đổi trường, em sẽ..."
             className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F171E] p-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E27396]"
           />
@@ -644,9 +730,7 @@ export const CommitForm: React.FC<CommitFormProps> = ({
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Học sinh:
               </span>
-              <p className="font-semibold">
-                {commitment.studentFullName} · {student.fullName}
-              </p>
+              <p className="font-semibold">{slipStudentName}</p>
             </div>
             <div>
               <span className="text-xs text-slate-500 dark:text-slate-400">

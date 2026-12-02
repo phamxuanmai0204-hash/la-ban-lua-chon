@@ -28,6 +28,12 @@ Bắt buộc:
 Ví dụ câu hỏi tốt: "Trường đó có đáp ứng tiêu chí 'gần nhà' và 'chi phí vừa phải' em đã đặt chưa?", "Điều gì khiến em muốn đổi ý lúc này?"
 Trả về JSON theo schema: reply, loai_cau_hoi ("doi_chieu_tieu_chi" | "phan_tu_cam_xuc" | "goi_mo_thong_tin" | "dong_vien"), nhay_cam (boolean), dau_hieu (mô tả ngắn hành vi cho giáo viên hoặc chuỗi rỗng).`;
 
+/**
+ * Tên model Gemini. Có thể ghi đè bằng biến môi trường GEMINI_MODEL khi nhà
+ * cung cấp đổi mã model; mặc định dùng alias ổn định "gemini-flash-latest".
+ */
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim() || "gemini-flash-latest";
+
 interface JournalContextItem {
   date: string;
   activityType: string;
@@ -246,33 +252,81 @@ function extractPartialJsonReply(buffer: string): string {
   return result;
 }
 
-function formatGeminiError(err: unknown): { status: number; message: string } {
+interface GeminiErrorInfo {
+  status: number;
+  code: string;
+  message: string;
+  detail: string;
+}
+
+function formatGeminiError(err: unknown): GeminiErrorInfo {
   const msg = err instanceof Error ? err.message : String(err);
-  if (msg.includes("403") || msg.includes("PERMISSION_DENIED")) {
+  const raw = err as
+    | {
+        status?: number;
+        code?: string | number;
+        error?: { status?: string; message?: string };
+      }
+    | null
+    | undefined;
+  const httpStatus =
+    typeof raw?.status === "number" ? raw.status : undefined;
+  const apiStatus =
+    typeof raw?.error?.status === "string" ? raw.error.status : undefined;
+  const apiMessage = raw?.error?.message ?? msg;
+  const detail = `model=${GEMINI_MODEL}; status=${httpStatus ?? apiStatus ?? "n/a"}; ${apiMessage}`
+    .replace(/\s+/g, " ")
+    .slice(0, 400);
+
+  const modelMissing =
+    httpStatus === 404 ||
+    apiStatus === "NOT_FOUND" ||
+    /NOT_FOUND|not found|unsupported model|is not supported/i.test(msg);
+  if (modelMissing) {
+    return {
+      status: 404,
+      code: "MODEL_NOT_FOUND",
+      message: `Mô hình Gemini "${GEMINI_MODEL}" không tồn tại hoặc chưa được mở cho khóa API này. Hãy đặt GEMINI_MODEL sang mã model đang hỗ trợ (ví dụ gemini-flash-latest).`,
+      detail,
+    };
+  }
+  if (msg.includes("403") || apiStatus === "PERMISSION_DENIED") {
     return {
       status: 403,
+      code: "PERMISSION_DENIED",
       message:
         "Không có quyền truy cập Gemini API. Vui lòng kiểm tra khóa API trong Settings > Secrets.",
+      detail,
     };
   }
-  if (msg.includes("400") || msg.includes("API_KEY_INVALID")) {
+  if (
+    msg.includes("400") ||
+    apiStatus === "INVALID_ARGUMENT" ||
+    /API_KEY_INVALID|API key not valid/i.test(msg)
+  ) {
     return {
       status: 400,
+      code: "INVALID_API_KEY",
       message:
         "Khóa Gemini API chưa hợp lệ. Vui lòng cập nhật lại trong Settings > Secrets.",
+      detail,
     };
   }
-  if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+  if (msg.includes("429") || apiStatus === "RESOURCE_EXHAUSTED") {
     return {
       status: 429,
+      code: "RATE_LIMITED",
       message:
         "Hệ thống AI đang vượt hạn mức tạm thời (429). Thầy/cô hoặc em vui lòng thử lại sau ít phút.",
+      detail,
     };
   }
   return {
     status: 502,
+    code: "UPSTREAM_ERROR",
     message:
       "Chưa kết nối được tới dịch vụ Gemini AI lúc này. Vui lòng thử lại sau.",
+    detail,
   };
 }
 
@@ -316,7 +370,7 @@ async function startServer() {
 
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: SYSTEM_PROMPT,
@@ -337,9 +391,16 @@ async function startServer() {
       const finalized = finalizeWithLayer2(parsed, criteria);
       res.json(finalized);
     } catch (err) {
-      console.error("Gemini /api/ai/question error:", err);
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      console.error(`Gemini /api/ai/question error [${formatted.code}]`, {
+        detail: formatted.detail,
+        err,
+      });
+      res.status(formatted.status).json({
+        error: formatted.message,
+        code: formatted.code,
+        detail: formatted.detail,
+      });
     }
   });
 
@@ -387,7 +448,7 @@ async function startServer() {
 
     try {
       const stream = await ai.models.generateContentStream({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: SYSTEM_PROMPT,
@@ -416,9 +477,17 @@ async function startServer() {
       sendEvent({ type: "done", result: finalized });
       res.end();
     } catch (err) {
-      console.error("Gemini /api/ai/question/stream error:", err);
       const formatted = formatGeminiError(err);
-      sendEvent({ type: "error", error: formatted.message });
+      console.error(`Gemini /api/ai/question/stream error [${formatted.code}]`, {
+        detail: formatted.detail,
+        err,
+      });
+      sendEvent({
+        type: "error",
+        error: formatted.message,
+        code: formatted.code,
+        detail: formatted.detail,
+      });
       res.end();
     }
   });
@@ -467,7 +536,7 @@ async function startServer() {
 
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: `Bạn là trợ lí hỗ trợ giáo viên THCS tổng hợp hồ sơ định hướng học sinh bằng tiếng Việt chuẩn mực, khách quan, giàu tính sư phạm.
@@ -500,9 +569,16 @@ Yêu cầu:
         highlights: Array.isArray(parsed.highlights) ? parsed.highlights : [],
       });
     } catch (err) {
-      console.error("Gemini /api/ai/teacher/journey-summary error:", err);
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      console.error(
+        `Gemini /api/ai/teacher/journey-summary error [${formatted.code}]`,
+        { detail: formatted.detail, err }
+      );
+      res.status(formatted.status).json({
+        error: formatted.message,
+        code: formatted.code,
+        detail: formatted.detail,
+      });
     }
   });
 
@@ -542,7 +618,7 @@ Yêu cầu:
 
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: `Bạn hỗ trợ giáo viên chủ nhiệm chuẩn bị kịch bản hỏi mở trong buổi họp ba bên (Học sinh – Phụ huynh – Giáo viên).
@@ -575,9 +651,16 @@ Yêu cầu:
         questions: Array.isArray(parsed.questions) ? parsed.questions : [],
       });
     } catch (err) {
-      console.error("Gemini /api/ai/teacher/meeting-agenda error:", err);
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      console.error(
+        `Gemini /api/ai/teacher/meeting-agenda error [${formatted.code}]`,
+        { detail: formatted.detail, err }
+      );
+      res.status(formatted.status).json({
+        error: formatted.message,
+        code: formatted.code,
+        detail: formatted.detail,
+      });
     }
   });
 
@@ -625,7 +708,7 @@ Yêu cầu:
 
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: `Bạn là trợ lí nghiên cứu giáo dục hỗ trợ giáo viên thực hiện phân tích chủ đề (thematic analysis theo Braun & Clarke, 2006) trên dữ liệu nhật ký ẩn danh của học sinh lớp 9.
@@ -679,9 +762,16 @@ Yêu cầu:
         items: Array.isArray(parsed.items) ? parsed.items : [],
       });
     } catch (err) {
-      console.error("Gemini /api/ai/teacher/thematic-coding error:", err);
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      console.error(
+        `Gemini /api/ai/teacher/thematic-coding error [${formatted.code}]`,
+        { detail: formatted.detail, err }
+      );
+      res.status(formatted.status).json({
+        error: formatted.message,
+        code: formatted.code,
+        detail: formatted.detail,
+      });
     }
   });
 
@@ -698,6 +788,7 @@ Yêu cầu:
 
     const body = (req.body || {}) as {
       studentCode?: string;
+      className?: string;
       mbtiType?: string;
       mbtiDetail?: {
         EI?: string;
@@ -705,18 +796,41 @@ Yêu cầu:
         TF?: string;
         JP?: string;
       };
-      hollandTop?: { name?: string; score?: number }[];
+      mbtiPairs?: {
+        pair?: string;
+        label?: string;
+        left?: string;
+        right?: string;
+        leftScore?: number;
+        rightScore?: number;
+        leftPercent?: number;
+        rightPercent?: number;
+        dominant?: string;
+      }[];
+      hollandCode?: string;
+      hollandRanking?: { letter?: string; name?: string; score?: number }[];
+      hollandTop?: { letter?: string; name?: string; score?: number }[];
+      hollandTieNote?: string;
+      mbtiTieNote?: string;
+      answers?: { question?: string; choice?: string; choiceText?: string }[];
     };
 
-    const hollandTop = Array.isArray(body.hollandTop)
-      ? body.hollandTop
-          .filter((item) => item && typeof item.name === "string")
-          .slice(0, 3)
-          .map((item) => ({
-            name: String(item.name),
-            score: Number(item.score) || 0,
-          }))
-      : [];
+    const cleanHollandList = (
+      list: { letter?: string; name?: string; score?: number }[] | undefined
+    ) =>
+      Array.isArray(list)
+        ? list
+            .filter((item) => item && typeof item.name === "string")
+            .slice(0, 6)
+            .map((item) => ({
+              letter: String(item.letter || "").slice(0, 1),
+              name: String(item.name),
+              score: Number(item.score) || 0,
+            }))
+        : [];
+
+    const hollandRanking = cleanHollandList(body.hollandRanking);
+    const hollandTop = cleanHollandList(body.hollandTop).slice(0, 3);
 
     if (hollandTop.length === 0) {
       res.status(400).json({
@@ -726,49 +840,136 @@ Yêu cầu:
     }
 
     const code = (body.studentCode || "HS Ẩn danh").trim();
+    const className = (body.className || "9").trim();
     const detail = body.mbtiDetail || {};
+    const mbtiPairs = Array.isArray(body.mbtiPairs)
+      ? body.mbtiPairs
+          .filter((item) => item && typeof item.pair === "string")
+          .slice(0, 4)
+          .map((item) => ({
+            pair: String(item.pair),
+            label: String(item.label || item.pair),
+            left: String(item.left || ""),
+            right: String(item.right || ""),
+            leftScore: Number(item.leftScore) || 0,
+            rightScore: Number(item.rightScore) || 0,
+            leftPercent: Number(item.leftPercent) || 0,
+            rightPercent: Number(item.rightPercent) || 0,
+            dominant: String(item.dominant || ""),
+          }))
+      : [];
+    const answers = Array.isArray(body.answers)
+      ? body.answers
+          .filter(
+            (item) =>
+              item &&
+              typeof item.question === "string" &&
+              typeof item.choiceText === "string"
+          )
+          .slice(0, 20)
+          .map((item) => ({
+            question: String(item.question),
+            choice: String(item.choice || ""),
+            choiceText: String(item.choiceText),
+          }))
+      : [];
+
+    const rankingLines = (hollandRanking.length > 0 ? hollandRanking : hollandTop)
+      .map(
+        (item, index) =>
+          `${index + 1}. ${item.letter ? `${item.letter} – ` : ""}${item.name}: ${
+            item.score
+          } điểm`
+      );
+    const pairLines = mbtiPairs.map(
+      (item) =>
+        `${item.pair} (${item.label}): ${item.left} ${item.leftScore} (${item.leftPercent}%) – ${item.right} ${item.rightScore} (${item.rightPercent}%) → trội ${item.dominant}`
+    );
+    const answerLines = answers.map(
+      (item, index) =>
+        `${index + 1}. "${item.question}" → chọn ${item.choice}: "${item.choiceText}"`
+    );
+
     const prompt = [
-      `Kết quả trắc nghiệm khám phá bản thân của học sinh ${anDanhHoa(code, code)}:`,
-      `- Xu hướng MBTI gợi ý: ${body.mbtiType || "Chưa rõ"}`,
-      `- Hướng năng lượng: ${detail.EI || "Chưa rõ"}`,
-      `- Cách tiếp nhận thông tin: ${detail.SN || "Chưa rõ"}`,
-      `- Cách ra quyết định: ${detail.TF || "Chưa rõ"}`,
-      `- Cách sắp xếp công việc: ${detail.JP || "Chưa rõ"}`,
-      `- Nhóm hứng thú Holland nổi trội: ${hollandTop
-        .map((item) => `${item.name} (${item.score} điểm)`)
-        .join(", ")}`,
-    ].join("\n");
+      `Bài trắc nghiệm 20 câu "Hứng thú nghề nghiệp" của học sinh ${anDanhHoa(
+        code,
+        code
+      )} (lớp ${className}).`,
+      `- Mã Holland 3 chữ cái: ${body.hollandCode || "chưa rõ"}`,
+      `- Điểm 6 nhóm Holland xếp hạng: ${
+        rankingLines.length > 0 ? rankingLines.join("; ") : "chưa rõ"
+      }`,
+      body.hollandTieNote ? `- Ghi chú xử lý bằng điểm Holland: ${body.hollandTieNote}` : "",
+      `- Kiểu MBTI gợi ý: ${body.mbtiType || "chưa rõ"}`,
+      `- Chi tiết 4 cặp MBTI: ${
+        pairLines.length > 0 ? pairLines.join(" || ") : "chưa rõ"
+      }`,
+      `- Chữ trội từng cặp: EI=${detail.EI || "?"}, SN=${detail.SN || "?"}, TF=${
+        detail.TF || "?"
+      }, JP=${detail.JP || "?"}`,
+      body.mbtiTieNote ? `- Ghi chú cặp MBTI cân bằng: ${body.mbtiTieNote}` : "",
+      answerLines.length > 0
+        ? `- Câu trả lời từng câu:\n${answerLines.join("\n")}`
+        : "- Chưa có dữ liệu từng câu trả lời.",
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
-          systemInstruction: `Bạn là trợ lí hướng nghiệp cho học sinh lớp 9 trong ứng dụng La Bàn Lựa Chọn. Hãy viết 3 khối nhận định bằng tiếng Việt, giữ tinh thần gợi mở, giúp em tự khám phá.
-Yêu cầu:
-- personality: 3–4 câu về đặc điểm tính cách và cách tư duy nổi bật theo MBTI (cách tiếp nhận thông tin, làm việc nhóm, ra quyết định). Không dán nhãn cố định, không nói "em là người...".
-- interests: 3–4 câu về nhóm sở thích, hứng thú nghề nghiệp nổi trội theo Holland, giải thích vì sao phù hợp với các lựa chọn của em.
-- environment: 3–4 câu gợi mở môi trường học tập, tổ hợp môn THPT, hoạt động trải nghiệm và nhóm lĩnh vực nghề nghiệp nên thử; nêu cách dùng gợi ý này để bước vào lộ trình THU – LỌC – THỬ – CHỐT – CAM KẾT.
-- Tuyệt đối không quyết định thay học sinh, không xếp hạng nghề, không dùng từ "FOBO", không bịa số liệu học phí, điểm chuẩn hay tên trường.
-- Xưng "mình", gọi học sinh là "em". Mỗi khối là một đoạn văn liền mạch, không dùng gạch đầu dòng.`,
+          systemInstruction: `Bạn là trợ lí hướng nghiệp cho học sinh lớp 9 trong ứng dụng La Bàn Lựa Chọn. Bạn nhận được CHÍNH bài làm của một học sinh và phải viết 5 khối nhận định riêng cho bài làm đó, bằng tiếng Việt, giọng khích lệ, khách quan, không áp đặt.
+Tuyệt đối không dùng một đoạn mẫu chung: hãy gọi tên mã Holland 3 chữ cái, kiểu MBTI, điểm số, các nhóm nổi trội và ít nhất 1–2 lựa chọn cụ thể của chính em (ví dụ hoạt động em đã chọn) để giải thích.
+Cấu trúc 5 khối:
+- personality: 4–5 câu nêu kiểu MBTI 4 chữ cái và mã Holland 3 chữ cái; giải thích rõ mã được ghép từ những nhóm/chữ trội nào trong lựa chọn của em, kèm tỷ lệ 4 cặp MBTI. Nhắc rằng đây là công cụ quan sát, không phải nhãn cố định.
+- interests: 4–5 câu về các nhóm hứng thú Holland nổi trội, điểm số, lựa chọn nổi bật của em và điều chúng gợi ý; nếu các nhóm bằng/sát điểm thì nói rõ để em biết mình còn đang khám phá.
+- careerFit: 4–5 câu đối chiếu mã Holland + MBTI với các nhóm ngành, lĩnh vực nghề nghiệp và môi trường làm việc tương ứng, phù hợp lứa tuổi lớp 9 đang định hướng lộ trình THPT / GDTX / học nghề.
+- advice: 4–5 câu nhận xét điểm mạnh và điểm cần lưu ý (khi điểm các nhóm sát nhau hoặc em còn phân vân), gợi ý cách tự kiểm chứng; giọng khích lệ, không áp đặt nhãn.
+- environment: 4–5 câu gợi mở môi trường học tập, câu lạc bộ, môn học/hoạt động thực hành cụ thể và cách nối tiếp sang bước THU – LỌC – THỬ – CHỐT – CAM KẾT trong ứng dụng.
+Ràng buộc:
+- Xưng "mình", gọi học sinh là "em". Mỗi khối là một đoạn văn liền mạch 4–5 câu, không dùng gạch đầu dòng.
+- Không nói "em nên chọn…", không xếp hạng nghề, không chê nghề/trường nào.
+- Không dùng từ "FOBO"; không bịa tên trường, học phí, điểm chuẩn, lương hay số liệu chưa có.
+- Không chẩn đoán tâm lí, không dán nhãn cố định về con người em.`,
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               personality: {
                 type: Type.STRING,
-                description: "3–4 câu nhận định về tính cách và cách tư duy theo MBTI.",
+                description:
+                  "4–5 câu về kiểu MBTI, mã Holland và cách hình thành mã từ lựa chọn của em.",
               },
               interests: {
                 type: Type.STRING,
-                description: "3–4 câu nhận định về nhóm hứng thú Holland nổi trội.",
+                description:
+                  "4–5 câu về nhóm hứng thú Holland nổi trội, điểm số và lựa chọn nổi bật.",
+              },
+              careerFit: {
+                type: Type.STRING,
+                description:
+                  "4–5 câu đối chiếu nhóm ngành, lĩnh vực nghề nghiệp và môi trường làm việc phù hợp.",
+              },
+              advice: {
+                type: Type.STRING,
+                description:
+                  "4–5 câu lời khuyên cá nhân hóa về điểm mạnh và điểm cần lưu ý.",
               },
               environment: {
                 type: Type.STRING,
-                description: "3–4 câu gợi mở môi trường học tập và hướng khám phá tiếp theo.",
+                description:
+                  "4–5 câu gợi mở môi trường học tập, câu lạc bộ, môn học và bước khám phá tiếp theo.",
               },
             },
-            required: ["personality", "interests", "environment"],
+            required: [
+              "personality",
+              "interests",
+              "careerFit",
+              "advice",
+              "environment",
+            ],
           },
         },
       });
@@ -777,12 +978,21 @@ Yêu cầu:
       res.json({
         personality: parsed.personality || "",
         interests: parsed.interests || "",
+        careerFit: parsed.careerFit || "",
+        advice: parsed.advice || "",
         environment: parsed.environment || "",
       });
     } catch (err) {
-      console.error("Gemini /api/ai/student/interest-profile error:", err);
       const formatted = formatGeminiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+      console.error(
+        `Gemini /api/ai/student/interest-profile error [${formatted.code}]`,
+        { detail: formatted.detail, err }
+      );
+      res.status(formatted.status).json({
+        error: formatted.message,
+        code: formatted.code,
+        detail: formatted.detail,
+      });
     }
   });
 
@@ -811,6 +1021,13 @@ Yêu cầu:
   }
 
   const port = Number(process.env.PORT) || 3000;
+  const hasGeminiKey =
+    Boolean(process.env.GEMINI_API_KEY) &&
+    process.env.GEMINI_API_KEY!.trim().length >= 10 &&
+    process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY";
+  console.log(
+    `[AI] model=${GEMINI_MODEL} · GEMINI_API_KEY=${hasGeminiKey ? "đã cấu hình" : "THIẾU"}`
+  );
   app.listen(port, "0.0.0.0", () => {
     console.log(`La Bàn Lựa Chọn server running on http://0.0.0.0:${port}`);
   });

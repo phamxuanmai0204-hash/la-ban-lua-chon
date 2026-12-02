@@ -19,11 +19,15 @@ import type {
   JourneyStep,
   OptionEvaluation,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
+
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 interface GoodEnoughFilterProps {
   student: Student;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
   onNavigateToPathways: (pathwayId?: string) => void;
   onConfirmGoodEnough: (option: OptionEvaluation) => void;
   onRecognitionMessage: (msg: string) => void;
@@ -58,46 +62,43 @@ export const GoodEnoughFilter: React.FC<GoodEnoughFilterProps> = ({
   const handleAddCriterion = (label: string) => {
     const clean = label.trim();
     if (!clean) return;
-    const exists = student.criteria.some(
-      (c) => c.label.toLowerCase() === clean.toLowerCase()
-    );
-    if (exists) {
-      setNewCriterion("");
-      return;
-    }
-    const id = `c-${Date.now()}`;
-    onUpdateStudent({
-      ...student,
-      currentStep: student.currentStep === "THU" ? "LỌC" : student.currentStep,
-      criteria: [...student.criteria, { id, label: clean }],
-    });
+    onUpdateStudent((latest) => {
+      const exists = latest.criteria.some(
+        (c) => c.label.toLowerCase() === clean.toLowerCase()
+      );
+      if (exists) return latest;
+      return {
+        ...latest,
+        currentStep: latest.currentStep === "THU" ? "LỌC" : latest.currentStep,
+        criteria: [...latest.criteria, { id: newId("c"), label: clean }],
+      };
+    }, student.id);
     setNewCriterion("");
   };
 
   const handleRemoveCriterion = (criterionId: string) => {
-    onUpdateStudent({
-      ...student,
-      criteria: student.criteria.filter((c) => c.id !== criterionId),
-    });
+    onUpdateStudent((latest) => ({
+      ...latest,
+      criteria: latest.criteria.filter((c) => c.id !== criterionId),
+    }), student.id);
   };
 
   const addNewCustomOptionDirect = (title: string) => {
     const newOpt: OptionEvaluation = {
-      id: `opt-${Date.now()}`,
+      id: newId("opt"),
       pathwayId: "custom",
       title,
       status: "Đang cân nhắc",
       evaluations: {},
     };
-    const isAlreadyCommitted = Boolean(student.commitment.studentConfirmedAt);
-    onUpdateStudent({
-      ...student,
-      currentStep: student.currentStep === "THU" ? "LỌC" : student.currentStep,
-      consideredOptions: [...student.consideredOptions, newOpt],
-      signals: isAlreadyCommitted
-        ? { ...student.signals, addedAfterCommit: true }
-        : student.signals,
-    });
+    onUpdateStudent((latest) => ({
+      ...latest,
+      currentStep: latest.currentStep === "THU" ? "LỌC" : latest.currentStep,
+      consideredOptions: [...latest.consideredOptions, newOpt],
+      signals: latest.commitment.studentConfirmedAt
+        ? { ...latest.signals, addedAfterCommit: true }
+        : latest.signals,
+    }), student.id);
     setCustomOptionTitle("");
   };
 
@@ -116,21 +117,21 @@ export const GoodEnoughFilter: React.FC<GoodEnoughFilterProps> = ({
     criterionId: string,
     nextVal: CriterionMatch
   ) => {
-    const updatedOptions = student.consideredOptions.map((opt) => {
-      if (opt.id !== optionId) return opt;
-      return {
-        ...opt,
-        evaluations: {
-          ...opt.evaluations,
-          [criterionId]: nextVal,
-        },
-      };
-    });
-    onUpdateStudent({
-      ...student,
-      currentStep: student.currentStep === "THU" ? "LỌC" : student.currentStep,
-      consideredOptions: updatedOptions,
-    });
+    onUpdateStudent((latest) => ({
+      ...latest,
+      currentStep: latest.currentStep === "THU" ? "LỌC" : latest.currentStep,
+      consideredOptions: latest.consideredOptions.map((opt) =>
+        opt.id === optionId
+          ? {
+              ...opt,
+              evaluations: {
+                ...opt.evaluations,
+                [criterionId]: nextVal,
+              },
+            }
+          : opt
+      ),
+    }), student.id);
   };
 
   const handleToggleOptionStatus = (optionId: string) => {
@@ -149,14 +150,12 @@ export const GoodEnoughFilter: React.FC<GoodEnoughFilterProps> = ({
     const nextStatus: OptionEvaluation["status"] =
       target.status === "Tạm gác lại" ? "Đang cân nhắc" : "Tạm gác lại";
 
-    const updatedOptions = student.consideredOptions.map((opt) =>
-      opt.id === optionId ? { ...opt, status: nextStatus } : opt
-    );
-
-    onUpdateStudent({
-      ...student,
-      consideredOptions: updatedOptions,
-    });
+    onUpdateStudent((latest) => ({
+      ...latest,
+      consideredOptions: latest.consideredOptions.map((opt) =>
+        opt.id === optionId ? { ...opt, status: nextStatus } : opt
+      ),
+    }), student.id);
 
     if (nextStatus === "Tạm gác lại") {
       onRecognitionMessage(
@@ -170,60 +169,59 @@ export const GoodEnoughFilter: React.FC<GoodEnoughFilterProps> = ({
     comparisonReason: string
   ) => {
     if (!overloadPending) return;
-    const isAlreadyCommitted = Boolean(student.commitment.studentConfirmedAt);
+    const pending = overloadPending;
 
-    let nextOptions = student.consideredOptions.map((opt) =>
-      opt.id === optionIdToArchive
-        ? { ...opt, status: "Tạm gác lại" as const }
-        : opt
-    );
-
-    if (overloadPending.type === "custom") {
-      nextOptions = [
-        ...nextOptions,
-        {
-          id: `opt-${Date.now()}`,
-          pathwayId: "custom",
-          title: overloadPending.title,
-          status: "Đang cân nhắc",
-          evaluations: {},
-        },
-      ];
-      setCustomOptionTitle("");
-    } else if (
-      overloadPending.type === "restore" &&
-      overloadPending.restoreId
-    ) {
-      nextOptions = nextOptions.map((opt) =>
-        opt.id === overloadPending.restoreId
-          ? { ...opt, status: "Đang cân nhắc" as const }
+    onUpdateStudent((latest) => {
+      let nextOptions = latest.consideredOptions.map((opt) =>
+        opt.id === optionIdToArchive
+          ? { ...opt, status: "Tạm gác lại" as const }
           : opt
       );
-    }
 
-    const updatedJournal = comparisonReason
-      ? [
+      if (pending.type === "custom") {
+        nextOptions = [
+          ...nextOptions,
           {
-            id: `j-${Date.now()}`,
-            date: new Date().toISOString().slice(0, 10),
-            step: "LỌC" as const,
-            pathwayTitle: overloadPending.title,
-            activityType: "Đối chiếu tiêu chí",
-            content: `Em chọn đưa "${overloadPending.title}" vào thay một phương án cũ vì: ${comparisonReason}`,
+            id: newId("opt"),
+            pathwayId: "custom",
+            title: pending.title,
+            status: "Đang cân nhắc",
+            evaluations: {},
           },
-          ...student.journal,
-        ]
-      : student.journal;
+        ];
+      } else if (pending.type === "restore" && pending.restoreId) {
+        nextOptions = nextOptions.map((opt) =>
+          opt.id === pending.restoreId
+            ? { ...opt, status: "Đang cân nhắc" as const }
+            : opt
+        );
+      }
 
-    onUpdateStudent({
-      ...student,
-      consideredOptions: nextOptions,
-      journal: updatedJournal,
-      signals: isAlreadyCommitted
-        ? { ...student.signals, addedAfterCommit: true }
-        : student.signals,
-    });
+      const journal = comparisonReason
+        ? [
+            {
+              id: newId("j"),
+              date: new Date().toISOString().slice(0, 10),
+              step: "LỌC" as const,
+              pathwayTitle: pending.title,
+              activityType: "Đối chiếu tiêu chí",
+              content: `Em chọn đưa "${pending.title}" vào thay một phương án cũ vì: ${comparisonReason}`,
+            },
+            ...latest.journal,
+          ]
+        : latest.journal;
 
+      return {
+        ...latest,
+        consideredOptions: nextOptions,
+        journal,
+        signals: latest.commitment.studentConfirmedAt
+          ? { ...latest.signals, addedAfterCommit: true }
+          : latest.signals,
+      };
+    }, student.id);
+
+    if (overloadPending.type === "custom") setCustomOptionTitle("");
     setOverloadPending(null);
     onRecognitionMessage(
       "Em đã tự loại được một phương án không phù hợp – đó là một quyết định khó."

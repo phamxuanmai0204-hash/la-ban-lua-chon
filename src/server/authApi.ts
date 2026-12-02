@@ -25,6 +25,7 @@ import type {
   AIMessage,
   AIModerationLog,
   AuthUser,
+  JourneyStep,
   LinkedChild,
   Meeting,
   RegisterAccountInput,
@@ -1317,8 +1318,72 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       }
       await meetingsStore.upsertMany(meetingsToWrite);
     } else {
+      // Thiết bị cũ có thể gửi lên bản ghi chưa kịp nhận xác nhận điện tử/hồ sơ
+      // tổng hợp. Với chính tài khoản học sinh, giữ lại các mốc đã có trên máy
+      // chủ khi lựa chọn không đổi để nút xác nhận không bị "mất" sau đồng bộ.
+      const existingStudentRecords =
+        account.role === "student" ? await recordsStore.read() : [];
+      const existingStudentById = new Map(
+        existingStudentRecords.map((record) => [record.studentId, record.student])
+      );
       const recordsToWrite: StoredStudentRecord[] = [];
-      for (const student of incomingStudents) {
+      for (const incoming of incomingStudents) {
+        let student = incoming;
+        if (account.role === "student") {
+          const current = existingStudentById.get(student.id);
+          const sameChoice = Boolean(
+            current?.commitment &&
+              student.commitment &&
+              (current.commitment.chosenOption ?? "").trim() ===
+                (student.commitment.chosenOption ?? "").trim()
+          );
+          if (current?.commitment && student.commitment) {
+            const mergeStamp = (
+              incomingStamp: string | null | undefined,
+              existingStamp: string | null | undefined
+            ): string | null =>
+              !incomingStamp && sameChoice && existingStamp
+                ? existingStamp
+                : incomingStamp ?? null;
+            student = {
+              ...student,
+              commitment: {
+                ...student.commitment,
+                studentConfirmedAt: mergeStamp(
+                  student.commitment.studentConfirmedAt,
+                  current.commitment.studentConfirmedAt
+                ),
+                parentConfirmedAt: mergeStamp(
+                  student.commitment.parentConfirmedAt,
+                  current.commitment.parentConfirmedAt
+                ),
+                teacherConfirmedAt: mergeStamp(
+                  student.commitment.teacherConfirmedAt,
+                  current.commitment.teacherConfirmedAt
+                ),
+              },
+            };
+          }
+          if (sameChoice && current?.commitment?.studentConfirmedAt) {
+            // Bản ghi cũ (mở từ thiết bị chưa cập nhật) không được hạ tiến độ
+            // sau khi phiếu cam kết đã xác nhận điện tử trên máy chủ.
+            const completedSteps = new Set<JourneyStep>(
+              student.completedSteps ?? []
+            );
+            (
+              ["THU", "LỌC", "THỬ", "CHỐT", "CAM KẾT"] as JourneyStep[]
+            ).forEach((step) => completedSteps.add(step));
+            student = {
+              ...student,
+              currentStep: "CAM KẾT",
+              shareWithParent: true,
+              completedSteps: Array.from(completedSteps),
+            };
+          }
+          if (!student.summary && current?.summary) {
+            student = { ...student, summary: current.summary };
+          }
+        }
         const accountId = student.id.slice("acc:".length);
         const studentAccount = accountById.get(accountId);
         recordsToWrite.push({

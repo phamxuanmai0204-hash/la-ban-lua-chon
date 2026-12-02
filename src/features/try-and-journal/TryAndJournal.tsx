@@ -26,14 +26,20 @@ import type {
   JourneyStep,
   Pathway,
   Student,
+  StudentUpdateHandler,
 } from "../../types";
+
+const MAX_TRY_ACTIVITIES = 3;
+
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 interface TryAndJournalProps {
   student: Student;
   pathways: Pathway[];
   experiences: Experience[];
   focusedPathwayId?: string | null;
-  onUpdateStudent: (updated: Student) => void;
+  onUpdateStudent: StudentUpdateHandler;
   onJournalSubmittedWithAI: (
     entryText: string,
     activityType: string
@@ -258,6 +264,7 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
   const [scenarioDone, setScenarioDone] = useState(false);
   const [scenarioReflection, setScenarioReflection] = useState("");
   const [scenarioSavedMsg, setScenarioSavedMsg] = useState<string | null>(null);
+  const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (focusedPathwayId) {
@@ -353,46 +360,47 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
     if (!clean || !activeScenarioPathway) return;
 
     const today = new Date().toISOString().slice(0, 10);
-    const nextReflections = [
-      {
-        id: `sr-${Date.now()}`,
-        pathwayId: activeScenarioPathway.id,
-        pathwayTitle: activeScenarioPathway.title,
-        chosenPathLabels: scenarioHistory.map((h) => h.choice.label),
-        reflection: clean,
-        date: today,
-      },
-      ...(student.scenarioReflections || []),
-    ];
+    const pathway = activeScenarioPathway;
+    const chosenPathLabels = scenarioHistory.map((h) => h.choice.label);
 
-    const journalEntry: JournalEntry = {
-      id: `j-sc-${Date.now()}`,
-      date: today,
-      step: "THỬ",
-      pathwayId: activeScenarioPathway.id,
-      pathwayTitle: activeScenarioPathway.title,
-      activityType: "Bài tập tình huống nghề",
-      content: `[Thử một ngày theo lộ trình – ${activeScenarioPathway.title}] ${clean}`,
-    };
-
-    // Gọi trước để phần cập nhật bên dưới (dựa trên bản student mới nhất)
-    // không bị ghi đè bởi snapshot cũ mà onStepCompleted đang giữ.
     onStepCompleted(
       "THỬ",
       "Em đã hoàn thành tình huống thử và tự nhận ra điểm hợp – chưa hợp với bản thân."
     );
-    onUpdateStudent({
-      ...student,
-      currentStep:
-        student.currentStep === "THU" || student.currentStep === "LỌC"
-          ? "THỬ"
-          : student.currentStep,
-      completedSteps: Array.from(
-        new Set([...(student.completedSteps || []), "THỬ"])
-      ),
-      scenarioReflections: nextReflections,
-      journal: [journalEntry, ...student.journal],
-    });
+    onUpdateStudent((latest) => {
+      const reflection = {
+        id: newId("sr"),
+        pathwayId: pathway.id,
+        pathwayTitle: pathway.title,
+        chosenPathLabels,
+        reflection: clean,
+        date: today,
+      };
+      const journalEntry: JournalEntry = {
+        id: newId("j-sc"),
+        date: today,
+        step: "THỬ",
+        pathwayId: pathway.id,
+        pathwayTitle: pathway.title,
+        activityType: "Bài tập tình huống nghề",
+        content: `[Thử một ngày theo lộ trình – ${pathway.title}] ${clean}`,
+      };
+      return {
+        ...latest,
+        currentStep:
+          latest.currentStep === "THU" || latest.currentStep === "LỌC"
+            ? "THỬ"
+            : latest.currentStep,
+        completedSteps: Array.from(
+          new Set([...(latest.completedSteps || []), "THỬ"])
+        ),
+        scenarioReflections: [
+          reflection,
+          ...(latest.scenarioReflections || []),
+        ],
+        journal: [journalEntry, ...latest.journal],
+      };
+    }, student.id);
 
     setScenarioReflection("");
     setScenarioSavedMsg(
@@ -402,18 +410,34 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
 
   const handleToggleJoinActivity = (activity: Experience) => {
     const joined = student.joinedExperienceIds.includes(activity.id);
-    const nextIds = joined
-      ? student.joinedExperienceIds.filter((id) => id !== activity.id)
-      : [...student.joinedExperienceIds, activity.id];
+    if (!joined && student.joinedExperienceIds.length >= MAX_TRY_ACTIVITIES) {
+      setJoinNotice(
+        `Em đã đăng kí tối đa ${MAX_TRY_ACTIVITIES} hoạt động THỬ. Hãy huỷ bớt một hoạt động đã đăng kí nếu muốn đổi sang hoạt động khác.`
+      );
+      return;
+    }
+    setJoinNotice(null);
 
-    onUpdateStudent({
-      ...student,
-      currentStep:
-        student.currentStep === "THU" || student.currentStep === "LỌC"
-          ? "THỬ"
-          : student.currentStep,
-      joinedExperienceIds: nextIds,
-    });
+    onUpdateStudent((latest) => {
+      const alreadyJoined = latest.joinedExperienceIds.includes(activity.id);
+      if (
+        !alreadyJoined &&
+        latest.joinedExperienceIds.length >= MAX_TRY_ACTIVITIES
+      ) {
+        return latest;
+      }
+      const nextIds = alreadyJoined
+        ? latest.joinedExperienceIds.filter((id) => id !== activity.id)
+        : [...latest.joinedExperienceIds, activity.id];
+      return {
+        ...latest,
+        currentStep:
+          latest.currentStep === "THU" || latest.currentStep === "LỌC"
+            ? "THỬ"
+            : latest.currentStep,
+        joinedExperienceIds: nextIds,
+      };
+    }, student.id);
   };
 
   const handleSaveActivityFeedback = async (
@@ -431,30 +455,36 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
       .filter(Boolean)
       .join(" | ");
 
-    const newEntry: JournalEntry = {
-      id: `j-${Date.now()}`,
-      date: today,
-      step: "THỬ",
-      activityType: activity.title,
-      content,
-      reflection3Q: reflection,
-    };
-
     onStepCompleted(
       "THỬ",
       "Em đã ghi lại cảm nhận sau hoạt động trải nghiệm vào nhật ký."
     );
-    onUpdateStudent({
-      ...student,
-      currentStep:
-        student.currentStep === "THU" || student.currentStep === "LỌC"
-          ? "THỬ"
-          : student.currentStep,
-      completedSteps: Array.from(
-        new Set([...(student.completedSteps || []), "THỬ"])
-      ),
-      journal: [newEntry, ...student.journal],
-    });
+    const activityPathway = activity.pathwayId
+      ? pathways.find((p) => p.id === activity.pathwayId) ?? activeScenarioPathway
+      : activeScenarioPathway;
+    onUpdateStudent((latest) => {
+      const newEntry: JournalEntry = {
+        id: newId("j"),
+        date: today,
+        step: "THỬ",
+        activityType: activity.title,
+        pathwayId: activityPathway?.id,
+        pathwayTitle: activityPathway?.title,
+        content,
+        reflection3Q: reflection,
+      };
+      return {
+        ...latest,
+        currentStep:
+          latest.currentStep === "THU" || latest.currentStep === "LỌC"
+            ? "THỬ"
+            : latest.currentStep,
+        completedSteps: Array.from(
+          new Set([...(latest.completedSteps || []), "THỬ"])
+        ),
+        journal: [newEntry, ...latest.journal],
+      };
+    }, student.id);
 
     try {
       await onJournalSubmittedWithAI(content, activity.title);
@@ -692,16 +722,30 @@ export const TryAndJournal: React.FC<TryAndJournalProps> = ({
                 Hoạt động trải nghiệm THỬ
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Danh sách thay đổi theo lộ trình đang chọn — em có thể đăng kí một hoặc nhiều hoạt động để thử.
+                Danh sách thay đổi theo lộ trình đang chọn — em có thể đăng kí tối đa {MAX_TRY_ACTIVITIES} hoạt động để thử.
               </p>
             </div>
           </div>
-          {activeScenarioPathway && (
-            <span className="self-start inline-flex items-center rounded-full bg-[#B3DEE2]/40 dark:bg-[#B3DEE2]/15 text-[#133C42] dark:text-[#B3DEE2] px-3 py-1 text-[11px] font-semibold">
-              {activeScenarioPathway.title}
+          <div className="self-start flex flex-col items-start sm:items-end gap-1.5">
+            {activeScenarioPathway && (
+              <span className="inline-flex items-center rounded-full bg-[#B3DEE2]/40 dark:bg-[#B3DEE2]/15 text-[#133C42] dark:text-[#B3DEE2] px-3 py-1 text-[11px] font-semibold">
+                {activeScenarioPathway.title}
+              </span>
+            )}
+            <span className="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+              Đã đăng kí {registeredActivities.length}/{MAX_TRY_ACTIVITIES} hoạt động
             </span>
-          )}
+          </div>
         </div>
+
+        {joinNotice && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-[#EFCFE3]/45 dark:bg-[#E27396]/15 border border-[#E27396] text-xs sm:text-sm text-[#4A1A2C] dark:text-[#EFCFE3]"
+          >
+            {joinNotice}
+          </div>
+        )}
 
         {scenarioActivities.length === 0 ? (
           <p className="text-sm text-slate-500 dark:text-slate-400 italic">

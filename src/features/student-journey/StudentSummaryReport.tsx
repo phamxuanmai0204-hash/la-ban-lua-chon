@@ -116,6 +116,11 @@ export const StudentSummaryReport: React.FC<StudentSummaryReportProps> = ({
               <p className="text-xs font-bold text-[#9D2950] dark:text-[#EA9AB2]">
                 Kết quả trắc nghiệm khám phá bản thân (20 câu)
               </p>
+              {summary.selfProfile.interestAnalysis.hollandCode && (
+                <span className="px-2 py-0.5 rounded-full bg-[#EAF2D7] text-[10px] font-bold text-[#223A1E]">
+                  Mã Holland: {summary.selfProfile.interestAnalysis.hollandCode}
+                </span>
+              )}
               <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-[#17222C] text-[10px] font-semibold text-slate-500 dark:text-slate-300">
                 {summary.selfProfile.interestAnalysis.source === "ai"
                   ? "AI phân tích"
@@ -124,7 +129,7 @@ export const StudentSummaryReport: React.FC<StudentSummaryReportProps> = ({
             </div>
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                1. Đặc điểm tính cách &amp; cách tư duy nổi bật (MBTI)
+                1. Kiểu MBTI, mã Holland &amp; cách hình thành từ lựa chọn của em
               </p>
               <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                 {summary.selfProfile.interestAnalysis.personality}
@@ -135,8 +140,29 @@ export const StudentSummaryReport: React.FC<StudentSummaryReportProps> = ({
               <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                 {summary.selfProfile.interestAnalysis.interests}
               </p>
+              {summary.selfProfile.interestAnalysis.careerFit && (
+                <>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    3. Đối chiếu nhóm ngành &amp; môi trường làm việc phù hợp
+                  </p>
+                  <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                    {summary.selfProfile.interestAnalysis.careerFit}
+                  </p>
+                </>
+              )}
+              {summary.selfProfile.interestAnalysis.advice && (
+                <>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    4. Lời khuyên cá nhân hóa cho em
+                  </p>
+                  <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                    {summary.selfProfile.interestAnalysis.advice}
+                  </p>
+                </>
+              )}
               <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                3. Gợi mở môi trường học tập &amp; hướng khám phá tiếp theo
+                {summary.selfProfile.interestAnalysis.advice ? "5" : "3"}. Gợi mở
+                môi trường học tập &amp; hướng khám phá tiếp theo
               </p>
               <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                 {summary.selfProfile.interestAnalysis.environment}

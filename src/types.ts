@@ -59,9 +59,37 @@ export interface InterestQuizScores {
   mbti: Record<MbtiLetter, number>;
 }
 
+export interface HollandGroupScore {
+  id: HollandGroupId;
+  /** Chữ cái RIASEC tương ứng: R, I, A, S, E, C */
+  letter: string;
+  name: string;
+  score: number;
+}
+
+export interface MbtiPairScore {
+  pair: "EI" | "SN" | "TF" | "JP";
+  label: string;
+  left: MbtiLetter;
+  right: MbtiLetter;
+  leftScore: number;
+  rightScore: number;
+  leftPercent: number;
+  rightPercent: number;
+  dominant: MbtiLetter;
+  balanced: boolean;
+}
+
 export interface InterestQuizAnalysis {
+  /** Khối 1: kiểu MBTI + mã Holland và cách hình thành từ chính lựa chọn của em. */
   personality: string;
+  /** Khối 2: nhóm sở thích/hứng thú nghề nghiệp nổi trội theo Holland. */
   interests: string;
+  /** Khối 3: đối chiếu nhóm ngành, lĩnh vực nghề nghiệp và môi trường làm việc. */
+  careerFit?: string;
+  /** Khối 4: lời khuyên cá nhân hóa (điểm mạnh, điểm cần lưu ý). */
+  advice?: string;
+  /** Khối 5: gợi mở môi trường học tập và hướng khám phá tiếp theo. */
   environment: string;
   source: "ai" | "fallback";
   generatedAt: string;
@@ -72,7 +100,13 @@ export interface InterestQuizResult {
   completedAt: string;
   answers: InterestQuizAnswer[];
   scores: InterestQuizScores;
+  /** Xếp hạng đầy đủ 6 nhóm Holland (điểm cao → thấp, bằng điểm xếp theo chuẩn RIASEC). */
+  hollandRanking: HollandGroupScore[];
   hollandTop: HollandGroupId[];
+  /** Mã Holland 3 chữ cái trội nhất, ví dụ "IRC", "SEC", "RCA". */
+  hollandCode: string;
+  /** Ghi chú minh bạch khi các nhóm Holland bằng điểm. */
+  hollandTieNote: string;
   mbtiType: string;
   mbtiDetail: {
     EI: MbtiLetter;
@@ -80,6 +114,10 @@ export interface InterestQuizResult {
     TF: MbtiLetter;
     JP: MbtiLetter;
   };
+  /** Điểm và tỷ lệ của từng cặp thiên hướng MBTI. */
+  mbtiPairs: MbtiPairScore[];
+  /** Ghi chú minh bạch khi một cặp MBTI cân bằng điểm. */
+  mbtiTieNote: string;
   summaryText: string;
   analysis: InterestQuizAnalysis;
 }
@@ -241,7 +279,10 @@ export interface StudentSummary {
     interestAnalysis?: {
       personality: string;
       interests: string;
+      careerFit?: string;
+      advice?: string;
       environment: string;
+      hollandCode?: string;
       source: "ai" | "fallback";
       completedAt: string;
     };
@@ -283,6 +324,19 @@ export interface Student {
   /** Hồ sơ tổng hợp 6 phần do AI biên soạn khi hoàn thành 5 bước */
   summary?: StudentSummary;
 }
+
+/**
+ * Cập nhật hồ sơ học sinh: truyền cả object mới hoặc hàm nhận bản mới nhất
+ * từ AppState. Dạng hàm giúp nhiều thao tác liên tiếp không ghi đè nhau khi
+ * component vẫn giữ prop cũ (vd. khi background sync đổi state trong lúc chờ).
+ */
+export type StudentUpdateInput =
+  | Student
+  | ((previous: Student) => Student);
+export type StudentUpdateHandler = (
+  update: StudentUpdateInput,
+  studentId?: string
+) => void;
 
 export interface RealStoryLink {
   id: string;
