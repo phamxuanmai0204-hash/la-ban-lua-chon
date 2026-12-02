@@ -2,7 +2,7 @@ import express from "express";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, Type, type GenerateContentConfig } from "@google/genai";
 import {
   anDanhHoa,
   checkLayer1Sensitive,
@@ -31,8 +31,14 @@ Trả về JSON theo schema: reply, loai_cau_hoi ("doi_chieu_tieu_chi" | "phan_t
 /**
  * Tên model Gemini. Có thể ghi đè bằng biến môi trường GEMINI_MODEL khi nhà
  * cung cấp đổi mã model; mặc định dùng alias ổn định "gemini-flash-latest".
+ * GEMINI_MODEL có thể chứa nhiều mã cách nhau bằng dấu phẩy để thử lần lượt.
  */
-const GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim() || "gemini-flash-latest";
+const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
+const GEMINI_MODEL = ((process.env.GEMINI_MODEL || "").split(",")[0] || "").trim() || DEFAULT_GEMINI_MODEL;
+/** Các model dự phòng khi model chính không tồn tại/chưa mở cho khóa API. */
+const GEMINI_FALLBACK_MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"];
+/** Model đang hoạt động, ghi nhớ sau lần gọi thành công để khỏi thử lại model lỗi. */
+let resolvedGeminiModel: string | null = null;
 
 interface JournalContextItem {
   date: string;
@@ -274,7 +280,8 @@ function formatGeminiError(err: unknown): GeminiErrorInfo {
   const apiStatus =
     typeof raw?.error?.status === "string" ? raw.error.status : undefined;
   const apiMessage = raw?.error?.message ?? msg;
-  const detail = `model=${GEMINI_MODEL}; status=${httpStatus ?? apiStatus ?? "n/a"}; ${apiMessage}`
+  const activeModel = resolvedGeminiModel ?? GEMINI_MODEL;
+  const detail = `model=${activeModel}; status=${httpStatus ?? apiStatus ?? "n/a"}; ${apiMessage}`
     .replace(/\s+/g, " ")
     .slice(0, 400);
 
@@ -286,7 +293,7 @@ function formatGeminiError(err: unknown): GeminiErrorInfo {
     return {
       status: 404,
       code: "MODEL_NOT_FOUND",
-      message: `Mô hình Gemini "${GEMINI_MODEL}" không tồn tại hoặc chưa được mở cho khóa API này. Hãy đặt GEMINI_MODEL sang mã model đang hỗ trợ (ví dụ gemini-flash-latest).`,
+      message: `Mô hình Gemini "${activeModel}" không tồn tại hoặc chưa được mở cho khóa API này. Hãy đặt GEMINI_MODEL sang mã model đang hỗ trợ (ví dụ gemini-flash-latest).`,
       detail,
     };
   }
@@ -330,6 +337,109 @@ function formatGeminiError(err: unknown): GeminiErrorInfo {
   };
 }
 
+/** Lỗi cho biết riêng model không tồn tại/không hỗ trợ — có thể thử model khác. */
+function isGeminiModelUnavailable(err: unknown): boolean {
+  return formatGeminiError(err).code === "MODEL_NOT_FOUND";
+}
+
+/** Danh sách model khả dụng cho khóa API hiện tại (ListModels), ưu tiên bản flash. */
+async function listAvailableGeminiModels(ai: GoogleGenAI): Promise<string[]> {
+  try {
+    const pager = await ai.models.list();
+    const names: string[] = [];
+    for await (const model of pager) {
+      const name = (model.name || "").replace(/^models\//, "").trim();
+      if (!name || !/^gemini/i.test(name)) continue;
+      if (/embedding|aqa|imagen|veo|tts|native-audio|live/i.test(name)) continue;
+      const actions = model.supportedActions;
+      if (
+        Array.isArray(actions) &&
+        actions.length > 0 &&
+        !actions.includes("generateContent")
+      ) {
+        continue;
+      }
+      names.push(name);
+    }
+    return names
+      .sort((a, b) => Number(/flash/i.test(b)) - Number(/flash/i.test(a)))
+      .slice(0, 6);
+  } catch (err) {
+    console.warn(
+      "[AI] Không truy vấn được ListModels:",
+      err instanceof Error ? err.message : err
+    );
+    return [];
+  }
+}
+
+/**
+ * Gọi Gemini với cơ chế dự phòng model: thử GEMINI_MODEL trước, khi model
+ * không tồn tại/chưa mở cho khóa API thì tra ListModels và lần lượt thử các
+ * model khả dụng (gemini-2.0-flash, gemini-1.5-flash, ...). Lỗi khác (khóa
+ * sai, hạn mức, mất kết nối) được ném ngay để báo đúng nguyên nhân.
+ */
+async function generateGeminiWithFallback<T>(
+  ai: GoogleGenAI,
+  endpoint: string,
+  call: (model: string) => Promise<T>
+): Promise<T> {
+  const candidates: string[] = [];
+  const push = (model: string) => {
+    const name = model.trim();
+    if (name && !candidates.includes(name)) candidates.push(name);
+  };
+  if (resolvedGeminiModel) push(resolvedGeminiModel);
+  const envModels = (process.env.GEMINI_MODEL || "")
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
+  (envModels.length > 0 ? envModels : [DEFAULT_GEMINI_MODEL]).forEach(push);
+  GEMINI_FALLBACK_MODELS.forEach(push);
+
+  let lastError: unknown;
+  let discovered = false;
+  for (let index = 0; index < candidates.length; index += 1) {
+    const model = candidates[index];
+    try {
+      const result = await call(model);
+      if (model !== GEMINI_MODEL) {
+        console.log(
+          `[AI] ${endpoint}: dùng model dự phòng "${model}" thay cho "${GEMINI_MODEL}".`
+        );
+      }
+      resolvedGeminiModel = model;
+      return result;
+    } catch (err) {
+      if (!isGeminiModelUnavailable(err)) throw err;
+      lastError = err;
+      console.warn(
+        `[AI] ${endpoint}: model "${model}" không khả dụng cho khóa API này, thử model kế tiếp.`
+      );
+      if (!discovered) {
+        discovered = true;
+        const available = await listAvailableGeminiModels(ai);
+        available.forEach((name, offset) => {
+          if (!candidates.includes(name)) candidates.splice(index + 1 + offset, 0, name);
+        });
+      }
+    }
+  }
+  throw lastError ?? new Error("Không tìm thấy model Gemini khả dụng cho khóa API này.");
+}
+
+/** Gọi generateContent qua cơ chế dự phòng model. */
+async function generateGeminiContent(
+  ai: GoogleGenAI,
+  endpoint: string,
+  prompt: string,
+  config: GenerateContentConfig
+) {
+  return generateGeminiWithFallback(ai, endpoint, (model) =>
+    ai.models.generateContent({ model, contents: prompt, config })
+  );
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
@@ -369,15 +479,16 @@ async function startServer() {
     }
 
     try {
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
+      const response = await generateGeminiContent(
+        ai,
+        "/api/ai/question",
+        prompt,
+        {
           systemInstruction: SYSTEM_PROMPT,
           responseMimeType: "application/json",
           responseSchema: QUESTION_RESPONSE_SCHEMA,
-        },
-      });
+        }
+      );
 
       const rawText = (response.text ?? "").trim();
       if (!rawText) {
@@ -447,15 +558,20 @@ async function startServer() {
     }
 
     try {
-      const stream = await ai.models.generateContentStream({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
-          systemInstruction: SYSTEM_PROMPT,
-          responseMimeType: "application/json",
-          responseSchema: QUESTION_RESPONSE_SCHEMA,
-        },
-      });
+      const stream = await generateGeminiWithFallback(
+        ai,
+        "/api/ai/question/stream",
+        (model) =>
+          ai.models.generateContentStream({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction: SYSTEM_PROMPT,
+              responseMimeType: "application/json",
+              responseSchema: QUESTION_RESPONSE_SCHEMA,
+            },
+          })
+      );
 
       let fullBuffer = "";
       let lastStreamedReply = "";
@@ -535,10 +651,11 @@ async function startServer() {
     ].join("\n");
 
     try {
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
+      const response = await generateGeminiContent(
+        ai,
+        "/api/ai/teacher/journey-summary",
+        prompt,
+        {
           systemInstruction: `Bạn là trợ lí hỗ trợ giáo viên THCS tổng hợp hồ sơ định hướng học sinh bằng tiếng Việt chuẩn mực, khách quan, giàu tính sư phạm.
 Yêu cầu:
 - Viết đúng 4–5 câu mô tả bằng lời: học sinh đang ở bước nào, đã làm được những gì (tiêu chí, thử nghiệm, nhật ký, chốt), và điều gì giáo viên cần lưu ý khi đồng hành.
@@ -560,8 +677,8 @@ Yêu cầu:
             },
             required: ["summary", "highlights"],
           },
-        },
-      });
+        }
+      );
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
       res.json({
@@ -617,10 +734,11 @@ Yêu cầu:
     ].join("\n");
 
     try {
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
+      const response = await generateGeminiContent(
+        ai,
+        "/api/ai/teacher/meeting-agenda",
+        prompt,
+        {
           systemInstruction: `Bạn hỗ trợ giáo viên chủ nhiệm chuẩn bị kịch bản hỏi mở trong buổi họp ba bên (Học sinh – Phụ huynh – Giáo viên).
 Yêu cầu:
 - Đề xuất 1 lời mở đầu ngắn kết nối phụ huynh và học sinh, và 3–4 câu hỏi gợi mở cụ thể để giáo viên đặt trong buổi họp.
@@ -642,8 +760,8 @@ Yêu cầu:
             },
             required: ["openingNote", "questions"],
           },
-        },
-      });
+        }
+      );
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
       res.json({
@@ -707,10 +825,11 @@ Yêu cầu:
     ].join("\n");
 
     try {
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
+      const response = await generateGeminiContent(
+        ai,
+        "/api/ai/teacher/thematic-coding",
+        prompt,
+        {
           systemInstruction: `Bạn là trợ lí nghiên cứu giáo dục hỗ trợ giáo viên thực hiện phân tích chủ đề (thematic analysis theo Braun & Clarke, 2006) trên dữ liệu nhật ký ẩn danh của học sinh lớp 9.
 Yêu cầu:
 - Với mỗi mục nhật ký phù hợp, đề xuất 1–2 mã ban đầu ngắn gọn (codeLabel bằng tiếng Việt), nhóm vào chủ đề gợi ý (suggestedTheme), và trích chính xác nguyên văn câu minh chứng ngắn (evidenceQuote) từ nội dung đã cung cấp.
@@ -754,8 +873,8 @@ Yêu cầu:
             },
             required: ["items"],
           },
-        },
-      });
+        }
+      );
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
       res.json({
@@ -916,10 +1035,11 @@ Yêu cầu:
       .join("\n");
 
     try {
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
+      const response = await generateGeminiContent(
+        ai,
+        "/api/ai/student/interest-profile",
+        prompt,
+        {
           systemInstruction: `Bạn là trợ lí hướng nghiệp cho học sinh lớp 9 trong ứng dụng La Bàn Lựa Chọn. Bạn nhận được CHÍNH bài làm của một học sinh và phải viết 5 khối nhận định riêng cho bài làm đó, bằng tiếng Việt, giọng khích lệ, khách quan, không áp đặt.
 Tuyệt đối không dùng một đoạn mẫu chung: hãy gọi tên mã Holland 3 chữ cái, kiểu MBTI, điểm số, các nhóm nổi trội và ít nhất 1–2 lựa chọn cụ thể của chính em (ví dụ hoạt động em đã chọn) để giải thích.
 Cấu trúc 5 khối:
@@ -971,8 +1091,8 @@ Ràng buộc:
               "environment",
             ],
           },
-        },
-      });
+        }
+      );
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
       res.json({
@@ -1026,7 +1146,7 @@ Ràng buộc:
     process.env.GEMINI_API_KEY!.trim().length >= 10 &&
     process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY";
   console.log(
-    `[AI] model=${GEMINI_MODEL} · GEMINI_API_KEY=${hasGeminiKey ? "đã cấu hình" : "THIẾU"}`
+    `[AI] model=${GEMINI_MODEL} (dự phòng: ${GEMINI_FALLBACK_MODELS.join(", ")}) · GEMINI_API_KEY=${hasGeminiKey ? "đã cấu hình" : "THIẾU"}`
   );
   app.listen(port, "0.0.0.0", () => {
     console.log(`La Bàn Lựa Chọn server running on http://0.0.0.0:${port}`);
