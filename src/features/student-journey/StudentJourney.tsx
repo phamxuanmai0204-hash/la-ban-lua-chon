@@ -832,7 +832,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
             >
               <FileCheck2 className="w-4 h-4 shrink-0" />
               <span className="whitespace-nowrap">
-                3. Phiếu đồng hành điện tử &amp; Bản in A4
+                3. Phiếu đồng hành &amp; Bản in A4
               </span>
             </button>
           </div>
@@ -1075,7 +1075,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                   >
                     <div>
                       <p className="text-sm font-bold">
-                        3. Phiếu đồng hành điện tử &amp; Bản in A4
+                        3. Phiếu đồng hành &amp; Bản in A4
                       </p>
                       <p className="text-xs text-slate-600 dark:text-slate-300">
                         {student.commitment.studentConfirmedAt

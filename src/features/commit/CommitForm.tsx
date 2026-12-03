@@ -626,7 +626,7 @@ export const CommitForm: React.FC<CommitFormProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold">
-                3. Phiếu đồng hành điện tử &amp; Bản in A4
+                3. Phiếu đồng hành &amp; Bản in A4
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                 Lưu lại lựa chọn chung và có thể in khổ A4 để ba bên cùng theo dõi.
