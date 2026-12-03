@@ -478,5 +478,18 @@ export function allStepsCompleted(student: Student): boolean {
   const coreSteps = ["THU", "LỌC", "THỬ", "CHỐT"].every((step) =>
     completed.has(step as JourneyStep)
   );
-  return coreSteps && Boolean(student.commitment.studentConfirmedAt);
+  const commitmentPlanReady = Boolean(
+    typeof student.commitment.chosenOption === "string" &&
+      student.commitment.chosenOption.trim() &&
+      typeof student.commitment.reasonInOwnWords === "string" &&
+      student.commitment.reasonInOwnWords.trim() &&
+      Array.isArray(student.commitment.actionPlan) &&
+      student.commitment.actionPlan.some(
+        (task) => typeof task?.title === "string" && task.title.trim()
+      )
+  );
+  return (
+    coreSteps &&
+    (Boolean(student.commitment.studentConfirmedAt) || commitmentPlanReady)
+  );
 }

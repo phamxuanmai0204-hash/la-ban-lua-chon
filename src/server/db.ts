@@ -7,11 +7,17 @@ export type DatabaseKind = "supabase" | "json";
 export interface Database {
   readonly kind: DatabaseKind;
   select<T>(table: string): Promise<T[]>;
+  selectWhere<T>(table: string, column: string, value: string): Promise<T[]>;
   upsert<T extends Record<string, unknown>>(
     table: string,
     rows: T[],
     conflict: string | string[]
   ): Promise<void>;
+  insertIgnoreDuplicates<T extends Record<string, unknown>>(
+    table: string,
+    rows: T[],
+    conflict: string | string[]
+  ): Promise<T[]>;
   deleteWhere(
     table: string,
     column: string,
@@ -80,6 +86,21 @@ class SupabaseDatabase implements Database {
     return rows;
   }
 
+  async selectWhere<T>(
+    table: string,
+    column: string,
+    value: string
+  ): Promise<T[]> {
+    const { data, error } = await this.client()
+      .from(table)
+      .select("*")
+      .eq(column, value);
+    if (error) {
+      throw new Error(`Supabase đọc bảng ${table} thất bại: ${error.message}`);
+    }
+    return (data ?? []) as T[];
+  }
+
   async upsert<T extends Record<string, unknown>>(
     table: string,
     rows: T[],
@@ -96,6 +117,31 @@ class SupabaseDatabase implements Database {
         throw new Error(`Supabase ghi bảng ${table} thất bại: ${error.message}`);
       }
     }
+  }
+
+  async insertIgnoreDuplicates<T extends Record<string, unknown>>(
+    table: string,
+    rows: T[],
+    conflict: string | string[]
+  ): Promise<T[]> {
+    if (rows.length === 0) return [];
+    const onConflict = Array.isArray(conflict) ? conflict.join(",") : conflict;
+    const inserted: T[] = [];
+    for (let i = 0; i < rows.length; i += UPSERT_BATCH) {
+      const batch = rows.slice(i, i + UPSERT_BATCH);
+      const { data, error } = await this.client()
+        .from(table)
+        .upsert(batch as unknown as Record<string, unknown>[], {
+          onConflict,
+          ignoreDuplicates: true,
+        })
+        .select();
+      if (error) {
+        throw new Error(`Supabase ghi bảng ${table} thất bại: ${error.message}`);
+      }
+      inserted.push(...((data ?? []) as T[]));
+    }
+    return inserted;
   }
 
   async deleteWhere(
@@ -170,6 +216,15 @@ class JsonDatabase implements Database {
     return (await readJsonFile(table)) as unknown as T[];
   }
 
+  async selectWhere<T>(
+    table: string,
+    column: string,
+    value: string
+  ): Promise<T[]> {
+    const rows = await readJsonFile(table);
+    return rows.filter((row) => String(row[column] ?? "") === value) as T[];
+  }
+
   async upsert<T extends Record<string, unknown>>(
     table: string,
     rows: T[],
@@ -185,6 +240,28 @@ class JsonDatabase implements Database {
         byKey.set(compositeKey(row, conflict), row as JsonRow);
       }
       await writeJsonFile(table, [...byKey.values()]);
+    });
+  }
+
+  async insertIgnoreDuplicates<T extends Record<string, unknown>>(
+    table: string,
+    rows: T[],
+    conflict: string | string[]
+  ): Promise<T[]> {
+    if (rows.length === 0) return [];
+    return enqueueForTable(table, async () => {
+      const current = await readJsonFile(table);
+      const byKey = new Set(current.map((row) => compositeKey(row, conflict)));
+      const inserted: T[] = [];
+      for (const row of rows) {
+        const key = compositeKey(row, conflict);
+        if (byKey.has(key)) continue;
+        byKey.add(key);
+        current.push(row as JsonRow);
+        inserted.push(row);
+      }
+      if (inserted.length > 0) await writeJsonFile(table, current);
+      return inserted;
     });
   }
 

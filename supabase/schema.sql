@@ -81,6 +81,42 @@ create table if not exists public.class_settings (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.notification_subscriptions (
+  id text primary key,
+  user_id text not null,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth_key text not null,
+  user_agent text,
+  enabled boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists notification_subscriptions_user_idx
+  on public.notification_subscriptions (user_id, enabled);
+
+create table if not exists public.notifications (
+  id text primary key,
+  user_id text not null,
+  event_type text not null,
+  record_id text not null,
+  date_key date not null,
+  dedupe_key text not null unique,
+  title text not null,
+  body text not null,
+  route jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  read_at timestamptz,
+  push_sent_at timestamptz
+);
+
+create index if not exists notifications_user_created_idx
+  on public.notifications (user_id, created_at desc);
+create index if not exists notifications_user_unread_idx
+  on public.notifications (user_id, read_at)
+  where read_at is null;
+
 alter table public.auth_accounts enable row level security;
 alter table public.auth_sessions enable row level security;
 alter table public.student_records enable row level security;
@@ -88,3 +124,5 @@ alter table public.ai_messages enable row level security;
 alter table public.ai_moderation_logs enable row level security;
 alter table public.meetings enable row level security;
 alter table public.class_settings enable row level security;
+alter table public.notification_subscriptions enable row level security;
+alter table public.notifications enable row level security;

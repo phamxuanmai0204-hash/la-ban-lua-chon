@@ -46,6 +46,11 @@ import {
   type StoredSession,
   type StoredStudentRecord,
 } from "./stores.ts";
+import {
+  notifyEditedAIResponse,
+  notifyJourneyCompletion,
+  registerNotificationRoutes,
+} from "./notifications.ts";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PIN_PATTERN = /^\d{4}$/;
@@ -453,7 +458,9 @@ function readString(
   return typeof body[key] === "string" ? (body[key] as string) : "";
 }
 
-export async function registerAuthRoutes(app: Express): Promise<void> {
+export async function registerAuthRoutes(
+  app: Express
+): Promise<() => Promise<number>> {
   if (isCloudDatabaseEnabled()) {
     console.log(
       "[db] Đang dùng Supabase làm cơ sở dữ liệu trung tâm cho tài khoản, hành trình và lịch sử AI."
@@ -465,6 +472,10 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
   }
   await ensureHomeroomTeacherAccount();
   await resetLegacyStudentDataOnce();
+  const runDailyNotifications = await registerNotificationRoutes(
+    app,
+    findAccountByToken
+  );
 
   app.post("/api/auth/register", async (req, res) => {
     const input = parseRegisterBody(req);
@@ -1438,13 +1449,45 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         });
       }
       await recordsStore.upsertMany(recordsToWrite);
+      for (const record of recordsToWrite) {
+        const previous = existingStudentById.get(record.studentId);
+        try {
+          await notifyJourneyCompletion(record.student, previous);
+        } catch (error) {
+          console.error(
+            `[notifications] Unable to notify parents about ${record.studentId}:`,
+            error
+          );
+        }
+      }
 
       await messagesStore.upsertMany(
         incomingMessages.map((message) => ({ ...message }))
       );
+      const existingLogIds = new Set(
+        (await moderationLogsStore.read()).map((log) => log.id)
+      );
       await moderationLogsStore.upsertMany(
         incomingLogs.map((log) => ({ ...log }))
       );
+      if (account.role === "teacher") {
+        for (const log of incomingLogs) {
+          if (
+            log.action !== "giáo viên đã sửa" ||
+            existingLogIds.has(log.id)
+          ) {
+            continue;
+          }
+          try {
+            await notifyEditedAIResponse(log);
+          } catch (error) {
+            console.error(
+              `[notifications] Unable to notify student about AI edit ${log.messageId}:`,
+              error
+            );
+          }
+        }
+      }
       await meetingsStore.upsertMany(
         incomingMeetings.map((meeting) => ({ ...meeting }))
       );
@@ -1475,4 +1518,5 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       uptimeMs: Math.round(process.uptime() * 1000),
     });
   });
+  return runDailyNotifications;
 }

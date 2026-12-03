@@ -52,6 +52,7 @@ import type {
   FontSizeScale,
   JourneyStep,
   Meeting,
+  NotificationRoute,
   OptionEvaluation,
   Pathway,
   Student,
@@ -192,6 +193,25 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
   const activeOptions = student.consideredOptions.filter(
     (o) => o.status !== "Tạm gác lại"
   );
+
+  useEffect(() => {
+    if (!allStepsCompleted(student) || student.completedSteps?.includes("CAM KẾT")) {
+      return;
+    }
+    onUpdateStudent(
+      (latest) => {
+        if (!allStepsCompleted(latest)) return latest;
+        const completed = new Set(latest.completedSteps ?? []);
+        completed.add("CAM KẾT");
+        return {
+          ...latest,
+          currentStep: "CAM KẾT",
+          completedSteps: Array.from(completed),
+        };
+      },
+      student.id
+    );
+  }, [student, onUpdateStudent]);
 
   // AI auto-compiles the 6-part summary once every journey step is finished
   const summaryFingerprintRef = useRef<Record<string, string>>({});
@@ -525,6 +545,28 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
   ).length;
 
   const fontSize: FontSizeScale = settings.fontSize || "medium";
+
+  useEffect(() => {
+    const handleNotificationNavigation = (event: Event) => {
+      const route = (event as CustomEvent<NotificationRoute>).detail;
+      if (route.section === "ai_chat") {
+        setActiveTab("ai_chat");
+        return;
+      }
+      if (route.section !== "commit") return;
+      setCommitFocus(route.focus === "plan" ? "plan" : "choice");
+      setActiveTab("commit");
+    };
+    window.addEventListener(
+      "la-ban:open-notification",
+      handleNotificationNavigation
+    );
+    return () =>
+      window.removeEventListener(
+        "la-ban:open-notification",
+        handleNotificationNavigation
+      );
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0F171E] text-[#1D242B] dark:text-[#EDF2F7] flex flex-col pb-20 md:pb-10">

@@ -31,6 +31,7 @@ import type {
   AuthUser,
   JourneyStep,
   Meeting,
+  NotificationRoute,
   Student,
   StudentUpdateHandler,
 } from "../../types";
@@ -237,6 +238,38 @@ export const ParentView: React.FC<ParentViewProps> = ({
   const childMeetings = meetings.filter((m) => m.studentId === student.id);
   const stepInfo = STEP_VERBAL_DESC[student.currentStep];
   const openQuestions = STEP_CONVERSATION_PROMPTS[student.currentStep];
+
+  useEffect(() => {
+    const handleNotificationNavigation = (event: Event) => {
+      const route = (event as CustomEvent<NotificationRoute>).detail;
+      if (route.studentId && route.studentId !== student.id) {
+        if (childOptions.some((child) => child.id === route.studentId)) {
+          onSelectChild(route.studentId);
+        }
+      }
+      const targetTab: ParentTab | null =
+        route.section === "meetings"
+          ? "meetings"
+          : route.section === "commitment"
+            ? "commitment"
+            : null;
+      if (!targetTab) return;
+      if (route.studentId && route.studentId !== student.id) {
+        window.setTimeout(() => setActiveTab(targetTab), 0);
+      } else {
+        setActiveTab(targetTab);
+      }
+    };
+    window.addEventListener(
+      "la-ban:open-notification",
+      handleNotificationNavigation
+    );
+    return () =>
+      window.removeEventListener(
+        "la-ban:open-notification",
+        handleNotificationNavigation
+      );
+  }, [childOptions, onSelectChild, student.id]);
 
   return (
     <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0F171E] text-[#1D242B] dark:text-[#EDF2F7] flex flex-col">

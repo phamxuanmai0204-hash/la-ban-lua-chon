@@ -506,6 +506,38 @@ export interface Meeting {
   };
 }
 
+export type NotificationEventType =
+  | "teacher_ai_review"
+  | "teacher_attention"
+  | "teacher_meeting_today"
+  | "parent_meeting_tomorrow"
+  | "parent_journey_complete"
+  | "student_action_due"
+  | "student_deadline_today"
+  | "student_deadline_soon"
+  | "student_ai_updated"
+  | "notification_test";
+
+export interface NotificationRoute {
+  section: string;
+  studentId?: string;
+  recordId?: string;
+  focus?: string;
+}
+
+export interface AppNotification {
+  id: string;
+  eventType: NotificationEventType;
+  recordId: string;
+  dateKey: string;
+  title: string;
+  body: string;
+  route: NotificationRoute;
+  createdAt: string;
+  readAt: string | null;
+  pushSentAt: string | null;
+}
+
 export type FontSizeScale = "small" | "medium" | "large";
 
 export interface AppSettings {

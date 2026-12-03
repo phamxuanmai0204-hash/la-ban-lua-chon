@@ -75,7 +75,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   Cuộn xuống và chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.
                 </li>
                 <li>
-                  Chạm <strong>Thêm</strong> để dùng ứng dụng ngay cả khi mất mạng.
+                  Chạm <strong>Thêm</strong>, mở ứng dụng từ Màn hình chính rồi bật thông báo trong ứng dụng (iOS/iPadOS 16.4 trở lên).
                 </li>
               </ol>
               <button

@@ -3,6 +3,7 @@ import { AuthScreen } from "./components/AuthScreen";
 import { ProjectIntro } from "./components/ProjectIntro";
 import { SettingsModal } from "./components/SettingsModal";
 import { HowAIWorksModal } from "./components/HowAIWorksModal";
+import { NotificationCenter } from "./components/NotificationCenter";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { StudentJourney } from "./features/student-journey/StudentJourney";
 import { TeacherDashboard } from "./features/teacher/TeacherDashboard";
@@ -47,6 +48,7 @@ import type {
   FontSizeScale,
   LinkedChild,
   Meeting,
+  NotificationRoute,
   Student,
   StudentUpdateHandler,
 } from "./types";
@@ -736,6 +738,33 @@ export default function App() {
   const isProfilePending =
     Boolean(session) && (role === "student" || role === "parent") && !activeStudent;
 
+  useEffect(() => {
+    if (!session || showProjectIntro || isProfilePending) return;
+    const params = new URLSearchParams(window.location.search);
+    const eventType = params.get("notification");
+    const section = params.get("section");
+    if (!eventType || !section) return;
+    const route: NotificationRoute = {
+      section,
+      studentId: params.get("studentId") || undefined,
+      recordId: params.get("recordId") || undefined,
+      focus: params.get("focus") || undefined,
+    };
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent<NotificationRoute>("la-ban:open-notification", {
+          detail: route,
+        })
+      );
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${window.location.hash}`
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isProfilePending, session, showProjectIntro]);
+
   return (
     <>
       {showProjectIntro ? (
@@ -837,6 +866,12 @@ export default function App() {
           </button>
         </div>
       )}
+
+      <NotificationCenter
+        key={session?.user.id ?? "anonymous"}
+        session={session}
+        offline={offlineSession}
+      />
 
       {accountNotice && (
         <div

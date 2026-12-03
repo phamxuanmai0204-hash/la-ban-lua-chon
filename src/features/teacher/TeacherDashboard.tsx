@@ -57,6 +57,7 @@ import type {
   AuthUser,
   JourneyStep,
   Meeting,
+  NotificationRoute,
   Student,
   StudentUpdateHandler,
 } from "../../types";
@@ -221,6 +222,32 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   useEffect(() => {
     void reloadAccounts();
   }, [reloadAccounts]);
+
+  useEffect(() => {
+    const handleNotificationNavigation = (event: Event) => {
+      const route = (event as CustomEvent<NotificationRoute>).detail;
+      if (
+        route.section !== "ai_queue" &&
+        route.section !== "class" &&
+        route.section !== "meetings"
+      ) {
+        return;
+      }
+      setOpenedStudentId(
+        route.section === "class" ? route.studentId ?? null : null
+      );
+      setActiveTab(route.section);
+    };
+    window.addEventListener(
+      "la-ban:open-notification",
+      handleNotificationNavigation
+    );
+    return () =>
+      window.removeEventListener(
+        "la-ban:open-notification",
+        handleNotificationNavigation
+      );
+  }, []);
 
   const students = useMemo(() => {
     if (!accountList) return [];

@@ -10,6 +10,7 @@ import {
 } from "./src/services/safety.ts";
 import type { AIQuestionType } from "./src/types.ts";
 import { registerAuthRoutes } from "./src/server/authApi.ts";
+import { DAILY_CHECK_INTERVAL_MS } from "./src/server/notifications.ts";
 
 dotenv.config();
 
@@ -446,7 +447,14 @@ async function startServer() {
 
   // 0. Account registration and sign-in (local JSON store, ready to swap for a cloud DB)
   //    Also seeds the single fixed homeroom teacher account CoThuy912.
-  await registerAuthRoutes(app);
+  const runDailyNotifications = await registerAuthRoutes(app);
+  const checkNotifications = () => {
+    void runDailyNotifications().catch((error) => {
+      console.error("[notifications] Scheduled check failed:", error);
+    });
+  };
+  checkNotifications();
+  setInterval(checkNotifications, DAILY_CHECK_INTERVAL_MS);
 
   // 1. Standard JSON AI question endpoint (with Layer 1 + Anonymization + Schema + Layer 2)
   app.post("/api/ai/question", async (req, res) => {
