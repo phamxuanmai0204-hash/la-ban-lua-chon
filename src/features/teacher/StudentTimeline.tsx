@@ -179,11 +179,11 @@ export const StudentTimeline: React.FC<StudentTimelineProps> = ({
     });
   });
 
-  // 7. Cam kết điện tử
+  // 7. Đồng hành
   events.push({
     id: `tl-commit-${student.id}`,
     category: "decision",
-    badge: "Bước CHỐT & CAM KẾT",
+    badge: "Bước CHỐT & ĐỒNG HÀNH",
     title: student.commitment.chosenOption
       ? `Phương án chốt: ${student.commitment.chosenOption}`
       : "Chưa chốt phương án chính thức",
@@ -208,7 +208,7 @@ export const StudentTimeline: React.FC<StudentTimelineProps> = ({
               Dòng thời gian hành trình đầy đủ ({visibleEvents.length} mốc)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Tổng hợp từ hồ sơ soi chiếu, đổi phương án, trải nghiệm, nhật ký, AI, họp ba bên đến phiếu cam kết.
+              Tổng hợp từ hồ sơ soi chiếu, đổi phương án, trải nghiệm, nhật ký, AI, họp ba bên đến Phiếu đồng hành.
             </p>
           </div>
         </div>
@@ -218,7 +218,7 @@ export const StudentTimeline: React.FC<StudentTimelineProps> = ({
             [
               { id: "all", label: "Tất cả" },
               { id: "reflection", label: "Hồ sơ & Nhật ký" },
-              { id: "decision", label: "Phương án & Cam kết" },
+              { id: "decision", label: "Phương án & Đồng hành" },
               { id: "support", label: "AI & Họp 3 bên" },
             ] as const
           ).map((btn) => (

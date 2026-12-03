@@ -4,7 +4,7 @@
  * - Giữ nguyên hồ sơ đã hoàn thành của Trần Phước Thịnh.
  * - Idempotent: học sinh/AI message/lịch họp dùng khóa ổn định, chạy lại
  *   không tạo bản ghi trùng; AI message và lịch họp đã có sẽ không bị ghi đè.
- * - Dữ liệu: 5 bước đầy đủ, phiếu cam kết xác nhận điện tử, đánh giá 4 mức
+ * - Dữ liệu: 5 bước đầy đủ, Phiếu đồng hành được ghi nhận, đánh giá 4 mức
  *   trước → sau tăng tiến, Holland/MBTI gắn với hướng đi, 5 ca ngoại lệ có
  *   chủ đích, 7 hồ sơ "Cần lưu ý", 9 mục "Duyệt AI", 5 lịch họp ba bên mới.
  */
@@ -1040,11 +1040,11 @@ function buildOne(
     ),
     after: levelMap(
       pattern.after,
-      "Giáo viên đánh giá lại sau khi học sinh hoàn thành 5 bước và phiếu cam kết."
+      "Giáo viên đánh giá lại sau khi học sinh hoàn thành 5 bước và Phiếu đồng hành."
     ),
     studentSelf: levelMap(
       pattern.after,
-      "Học sinh tự đánh giá sau khi hoàn thành phiếu cam kết."
+      "Học sinh tự đánh giá sau khi hoàn thành Phiếu đồng hành."
     ),
   };
 
@@ -1152,13 +1152,13 @@ function buildOne(
     .join(", ");
 
   const narrativeParts = [
-    `${account.full_name} (Lớp 9) đã hoàn thành đủ 5 bước THU – LỌC – THỬ – CHỐT – CAM KẾT và xác nhận điện tử phiếu cam kết lúc ${confirmedAt}.`,
+    `${account.full_name} (Lớp 9) đã hoàn thành đủ 5 bước THU - LỌC - THỬ - CHỐT - ĐỒNG HÀNH và ghi nhận Phiếu đồng hành lúc ${confirmedAt}.`,
     `Bài trắc nghiệm hoàn thành ngày 28/11/2026 cho mã Holland ${quiz.hollandCode} (${hollandGroups}) cùng xu hướng MBTI ${quiz.mbtiType}.`,
     `Điều kiện thực tế: ${baseStudent.profile.conditions.commuteDistance}; tài chính ${baseStudent.profile.conditions.familyFinance}; sức khỏe ${baseStudent.profile.conditions.healthNote.toLowerCase()}; ${baseStudent.profile.conditions.otherConditions.toLowerCase()}.`,
     `Ở bước LỌC, em đặt ${criteria.length} tiêu chí ${criteriaLabels.join(", ")} và giữ lại ${chosenTitle}; hai phương án còn lại được tạm gác sau khi đối chiếu.`,
     `Ở bước THỬ, em trải nghiệm tình huống ${dir.pathwayTitle} và hoàn thành phiếu cảm nhận 3 câu, ghi nhận mức độ thay đổi suy nghĩ sau trải nghiệm.`,
     `Ở bước CHỐT, em chọn ${chosenTitle} với hạn ${displayDate(deadline)}; kế hoạch ngắn hạn gồm ${actionPlan.length} việc, việc đầu tiên hạn ${displayDate(actionPlan[0].dueDate)}.`,
-    `Tự đánh giá sau hành trình: Hiểu bản thân ${assessment.after.understandingSelf}; Hiểu các lộ trình ${assessment.after.understandingPathways}; Thu hẹp phương án ${assessment.after.narrowingOptions}; Quyết định đúng hạn ${assessment.after.decidingOnTime}; Cam kết & hành động ${assessment.after.committingAndActing}.`,
+    `Tự đánh giá sau hành trình: Hiểu bản thân ${assessment.after.understandingSelf}; Hiểu các lộ trình ${assessment.after.understandingPathways}; Thu hẹp phương án ${assessment.after.narrowingOptions}; Quyết định đúng hạn ${assessment.after.decidingOnTime}; Đồng hành & hành động ${assessment.after.committingAndActing}.`,
     entry.exception
       ? `Điểm cần lưu ý: ${entry.exception.note}`
       : hasSensitive
@@ -1353,7 +1353,7 @@ async function main(): Promise<void> {
   console.log("=== BÁO CÁO SEED LỚP 47 HỌC SINH ===");
   console.log(`Học sinh đã ghi/ cập nhật lần này: ${written}`);
   console.log(`Tổng hồ sơ trong lớp: ${finalRecords.length}`);
-  console.log(`Hồ sơ hoàn thành 5 bước + phiếu cam kết: ${completed.length}/${finalRecords.length}`);
+  console.log(`Hồ sơ hoàn thành 5 bước + Phiếu đồng hành: ${completed.length}/${finalRecords.length}`);
   console.log(`Hồ sơ có bản tổng hợp giáo viên: ${summaryCount}/${finalRecords.length}`);
   for (const key of Object.keys(directionLabels) as DirectionKey[]) {
     const count = finalRecords.filter(

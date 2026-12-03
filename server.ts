@@ -1047,7 +1047,7 @@ Cấu trúc 5 khối:
 - interests: 4–5 câu về các nhóm hứng thú Holland nổi trội, điểm số, lựa chọn nổi bật của em và điều chúng gợi ý; nếu các nhóm bằng/sát điểm thì nói rõ để em biết mình còn đang khám phá.
 - careerFit: 4–5 câu đối chiếu mã Holland + MBTI với các nhóm ngành, lĩnh vực nghề nghiệp và môi trường làm việc tương ứng, phù hợp lứa tuổi lớp 9 đang định hướng lộ trình THPT / GDTX / học nghề.
 - advice: 4–5 câu nhận xét điểm mạnh và điểm cần lưu ý (khi điểm các nhóm sát nhau hoặc em còn phân vân), gợi ý cách tự kiểm chứng; giọng khích lệ, không áp đặt nhãn.
-- environment: 4–5 câu gợi mở môi trường học tập, câu lạc bộ, môn học/hoạt động thực hành cụ thể và cách nối tiếp sang bước THU – LỌC – THỬ – CHỐT – CAM KẾT trong ứng dụng.
+- environment: 4–5 câu gợi mở môi trường học tập, câu lạc bộ, môn học/hoạt động thực hành cụ thể và cách nối tiếp sang bước THU - LỌC - THỬ - CHỐT - ĐỒNG HÀNH trong ứng dụng.
 Ràng buộc:
 - Xưng "mình", gọi học sinh là "em". Mỗi khối là một đoạn văn liền mạch 4–5 câu, không dùng gạch đầu dòng.
 - Không nói "em nên chọn…", không xếp hạng nghề, không chê nghề/trường nào.

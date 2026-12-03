@@ -1222,7 +1222,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
   /**
    * Gửi các thay đổi mới lên cơ sở dữ liệu trung tâm. Máy chủ luôn lọc theo
    * quyền của tài khoản: học sinh chỉ ghi dữ liệu của mình; phụ huynh chỉ xác
-   * nhận phiếu cam kết/biên bản họp của con; giáo viên ghi toàn bộ lớp.
+   * nhận Phiếu đồng hành/biên bản họp của con; giáo viên ghi toàn bộ lớp.
    */
   app.post("/api/sync/workspace", async (req, res) => {
     const token = getBearerToken(req);
@@ -1391,7 +1391,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
           }
           if (sameChoice && current?.commitment?.studentConfirmedAt) {
             // Bản ghi cũ (mở từ thiết bị chưa cập nhật) không được hạ tiến độ
-            // sau khi phiếu cam kết đã xác nhận điện tử trên máy chủ.
+            // sau khi Phiếu đồng hành đã được ghi nhận điện tử trên máy chủ.
             const completedSteps = new Set<JourneyStep>(
               student.completedSteps ?? []
             );

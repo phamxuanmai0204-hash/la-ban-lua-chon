@@ -396,7 +396,7 @@ export const StudentSummaryReport: React.FC<StudentSummaryReportProps> = ({
           {summary.steps.chot}
         </p>
         <p>
-          <span className="font-semibold">CAM KẾT: </span>
+          <span className="font-semibold">ĐỒNG HÀNH: </span>
           {summary.steps.camKet}
         </p>
       </div>

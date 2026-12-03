@@ -328,7 +328,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <li className="flex items-start gap-2.5">
               <Compass className="w-4 h-4 mt-0.5 shrink-0 text-[#9D2950] dark:text-[#EA9AB2]" />
               <span>
-                Đồng hành qua 5 bước Thu – Lọc – Thử – Chốt – Cam kết, đúng vai
+                Đồng hành qua 5 bước Thu – Lọc – Thử – Chốt – Đồng hành, đúng vai
                 trò của bạn.
               </span>
             </li>
@@ -354,7 +354,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <div className="h-44 flex flex-col items-center justify-center gap-2 text-center p-6">
                 <Compass className="w-10 h-10 text-[#E27396]" />
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Hành trình 5 bước: Thu – Lọc – Thử – Chốt – Cam kết
+                  Hành trình 5 bước: Thu – Lọc – Thử – Chốt – Đồng hành
                 </p>
               </div>
             )}

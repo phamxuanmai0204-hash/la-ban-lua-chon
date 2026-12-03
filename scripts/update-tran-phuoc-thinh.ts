@@ -37,16 +37,16 @@ const SCENARIO_REFLECTION =
 
 // Bản tổng hợp tổng thể do AI biên soạn từ toàn bộ dữ liệu hành trình.
 const AI_NARRATIVE = [
-  "Trần Phước Thịnh (Lớp 9) đã hoàn thành đủ 5 bước THU – LỌC – THỬ – CHỐT – CAM KẾT và xác nhận điện tử phiếu cam kết lúc 13:02 02/12/2026.",
+  "Trần Phước Thịnh (Lớp 9) đã hoàn thành đủ 5 bước THU - LỌC - THỬ - CHỐT - ĐỒNG HÀNH và ghi nhận Phiếu đồng hành lúc 13:02 02/12/2026.",
   "Về soi chiếu bản thân, em tự nhận: “Em cảm thấy mình học khá ổn ở các môn văn hóa.”; giáo viên chưa ghi lưu ý riêng trong hồ sơ. Bài trắc nghiệm 20 câu hoàn thành lúc 10:10 02/12/2026 cho mã Holland CIA — Nghiệp vụ 4 điểm, Nghiên cứu 3 điểm, Nghệ thuật 3 điểm — cùng xu hướng MBTI ENFP (E 100% · N 67% · F 100% · P 67%), gợi ý môi trường học tập ngăn nắp, có quy trình rõ ràng nhưng vẫn cần không gian sáng tạo.",
   "Điều kiện thực tế của em: gần nhà; tài chính gia đình ổn định, vừa phải; sức khỏe ổn định; không có điều kiện khác.",
   "Ở bước LỌC, em đặt hai tiêu chí “gần nhà” và “vừa sức học”, đối chiếu và giữ lại duy nhất Trường THPT Phan Châu Trinh: cả hai tiêu chí đều Đáp ứng nên em xác nhận đây là phương án ĐỦ TỐT; phương án “THPT công lập” đã được bỏ khỏi danh sách đánh giá.",
   "Ở bước THỬ, em trả lời tình huống “Một ngày học tập ở bậc THPT công lập”: “" +
     SCENARIO_REFLECTION +
     "”. Em cũng đăng kí 2 hoạt động trải nghiệm (Giao lưu cùng anh chị của cơ sở đào tạo nghề; Tham gia tập luyện với đội văn nghệ và CLB nhạc cụ) và ghi nhật ký cảm nhận sau trải nghiệm.",
-  "Ở bước CHỐT, em chọn Trường THPT Phan Châu Trinh với hạn chốt 19/12/2026, kèm lá thư gửi chính mình và phần chuẩn bị tâm thế cho các tình huống khó (pre-mortem). Ở bước CAM KẾT, em lập kế hoạch ngắn hạn gồm 4 việc trước 15/12/2026: rà soát kiến thức nền tảng và lập bảng theo dõi tiến độ; luyện đề theo chuyên đề và ghi lại lỗi sai; tổng hợp điểm mạnh – điểm cần củng cố, thống nhất với bố mẹ phương án dự phòng; chốt bản tự đánh giá tiến độ đầu tiên.",
-  "Tự đánh giá hiện tại: Hiểu bản thân Khá rõ nét; Hiểu các lộ trình Khá rõ nét; Thu hẹp phương án Vững vàng; Quyết định đúng hạn Khá rõ nét; Cam kết & hành động Khá rõ nét.",
-  "Phiếu cam kết đã được học sinh xác nhận điện tử. Phụ huynh và giáo viên nên đồng hành bằng cách nhắc nhẹ nhịp học, giữ sức khỏe, theo dõi tiến độ 4 việc ngắn hạn và trao đổi thêm về trải nghiệm một ngày học THPT công lập so với lựa chọn Trường THPT Phan Châu Trinh.",
+  "Ở bước CHỐT, em chọn Trường THPT Phan Châu Trinh với hạn chốt 19/12/2026, kèm lá thư gửi chính mình và phần chuẩn bị tâm thế cho các tình huống khó (pre-mortem). Ở bước ĐỒNG HÀNH, em lập kế hoạch ngắn hạn gồm 4 việc trước 15/12/2026: rà soát kiến thức nền tảng và lập bảng theo dõi tiến độ; luyện đề theo chuyên đề và ghi lại lỗi sai; tổng hợp điểm mạnh – điểm cần củng cố, thống nhất với bố mẹ phương án dự phòng; chốt bản tự đánh giá tiến độ đầu tiên.",
+  "Tự đánh giá hiện tại: Hiểu bản thân Khá rõ nét; Hiểu các lộ trình Khá rõ nét; Thu hẹp phương án Vững vàng; Quyết định đúng hạn Khá rõ nét; Đồng hành & hành động Khá rõ nét.",
+  "Phiếu đồng hành đã được học sinh ghi nhận điện tử. Phụ huynh và giáo viên nên đồng hành bằng cách nhắc nhẹ nhịp học, giữ sức khỏe, theo dõi tiến độ 4 việc ngắn hạn và trao đổi thêm về trải nghiệm một ngày học THPT công lập so với lựa chọn Trường THPT Phan Châu Trinh.",
 ].join(" ");
 
 // Chỉ cần các trường được buildStudentSummary dùng để biên soạn phần THỬ.

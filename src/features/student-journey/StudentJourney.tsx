@@ -43,6 +43,7 @@ import {
   buildStudentSummary,
 } from "../../utils/studentSummary";
 import { sanitizeInterestQuiz } from "../../data/interestQuiz";
+import { journeyStepLabel } from "../../data/mockData";
 import type {
   AIMessage,
   AppSettings,
@@ -332,8 +333,8 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
       return {
         title: "Viết 'Thư gửi chính mình' và xác nhận lựa chọn",
         detail:
-          "Ghi lại lí do bằng lời của chính em, chuẩn bị trước tình huống khó khăn và xác nhận phiếu cam kết.",
-        buttonLabel: "Đi tới Chốt & Cam kết",
+          "Ghi lại lí do bằng lời của chính em, chuẩn bị trước tình huống khó khăn và lập kế hoạch đồng hành.",
+        buttonLabel: "Đi tới Chốt & Đồng hành",
         targetTab: "commit",
       };
     }
@@ -351,7 +352,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
       title: "Theo dõi kế hoạch ngắn hạn và chia sẻ cùng gia đình",
       detail:
         "Em đã hoàn thành các bước cốt lõi. Hãy giữ nhịp thực hiện từng việc nhỏ trong kế hoạch của mình.",
-      buttonLabel: "Xem phiếu cam kết",
+      buttonLabel: "Xem Phiếu đồng hành",
       targetTab: "commit",
     };
   }, [
@@ -548,7 +549,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
             {[
               { id: "profile", label: "Soi chiếu bản thân" },
               { id: "pathways", label: "Lộ trình 5 bước" },
-              { id: "commit", label: "Phiếu cam kết" },
+              { id: "commit", label: "Phiếu đồng hành" },
             ].map((item) => {
               const active = activeTab === item.id;
               return (
@@ -601,7 +602,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
             <span aria-hidden="true">·</span>
             <span>Lớp {student.className}</span>
             <span aria-hidden="true">·</span>
-            <span>Bước hiện tại: {student.currentStep}</span>
+            <span>Bước hiện tại: {journeyStepLabel(student.currentStep)}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -717,7 +718,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
       </div>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {/* Thanh công cụ: Soi chiếu bản thân → Lộ trình 5 bước → Phiếu cam kết & A4 */}
+        {/* Thanh công cụ: Soi chiếu bản thân → Lộ trình 5 bước → Phiếu đồng hành & A4 */}
         <div className="no-print space-y-2.5">
           <div
             role="tablist"
@@ -769,7 +770,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
             >
               <Compass className="w-4 h-4 shrink-0" />
               <span className="whitespace-nowrap">
-                2. Lộ trình 5 bước (THU–LỌC–THỬ–CHỐT–CAM KẾT)
+                2. Lộ trình 5 bước (THU - LỌC - THỬ - CHỐT - ĐỒNG HÀNH)
               </span>
             </button>
 
@@ -789,7 +790,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
             >
               <FileCheck2 className="w-4 h-4 shrink-0" />
               <span className="whitespace-nowrap">
-                3. Phiếu cam kết điện tử &amp; Bản in A4
+                3. Phiếu đồng hành điện tử &amp; Bản in A4
               </span>
             </button>
           </div>
@@ -838,7 +839,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                 {
                   id: "CAM KẾT" as JourneyStep,
                   tab: "commit" as StudentTab,
-                  label: "CAM KẾT · Ký cam kết",
+                  label: "ĐỒNG HÀNH · Cùng thực hiện",
                   icon: ClipboardCheck,
                   focus: "plan" as const,
                 },
@@ -930,7 +931,7 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                     La bàn của {student.fullName} · Bấm vào từng cung để mở bước tương ứng
                   </p>
                   <h1 className="text-xl sm:text-2xl font-bold leading-snug">
-                    Em đang ở bước {student.currentStep}. Đi từng bước vừa sức để chọn điều phù hợp với mình.
+                    Em đang ở bước {journeyStepLabel(student.currentStep)}. Đi từng bước vừa sức để chọn điều phù hợp với mình.
                   </h1>
                 </div>
 
@@ -1013,10 +1014,10 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                   >
                     <div>
                       <p className="text-sm font-bold">
-                        2. Lộ trình 5 bước (THU–LỌC–THỬ–CHỐT–CAM KẾT)
+                        2. Lộ trình 5 bước (THU - LỌC - THỬ - CHỐT - ĐỒNG HÀNH)
                       </p>
                       <p className="text-xs text-slate-600 dark:text-slate-300">
-                        Đang ở bước {student.currentStep} · {activeOptions.length}/3 phương án
+                        Đang ở bước {journeyStepLabel(student.currentStep)} · {activeOptions.length}/3 phương án
                       </p>
                     </div>
                     <ArrowRight className="w-4 h-4 shrink-0" />
@@ -1032,12 +1033,12 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                   >
                     <div>
                       <p className="text-sm font-bold">
-                        3. Phiếu cam kết điện tử &amp; Bản in A4
+                        3. Phiếu đồng hành điện tử &amp; Bản in A4
                       </p>
                       <p className="text-xs text-slate-600 dark:text-slate-300">
                         {student.commitment.studentConfirmedAt
                           ? `Em đã xác nhận lúc ${student.commitment.studentConfirmedAt}`
-                          : "Tự động tổng hợp từ hành trình, sẵn sàng in A4 để kí tay"}
+                          : "Tự động tổng hợp từ hành trình, sẵn sàng in A4 để lưu trữ"}
                       </p>
                     </div>
                     <ArrowRight className="w-4 h-4 shrink-0" />
@@ -1284,8 +1285,6 @@ export const StudentJourney: React.FC<StudentJourneyProps> = ({
                 triggerReason: "change_option",
               });
             }}
-            onRecognitionMessage={showRecognition}
-            onStepCompleted={handleStepCompleted}
           />
         )}
 

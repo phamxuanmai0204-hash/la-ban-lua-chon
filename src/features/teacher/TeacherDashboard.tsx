@@ -20,7 +20,6 @@ import {
   HeartHandshake,
   FileText,
   Search,
-  ClipboardCheck,
   Clock3,
   X,
   UserPlus,
@@ -33,7 +32,12 @@ import { ThreePartyMeeting } from "./ThreePartyMeeting";
 import { StudentTimeline } from "./StudentTimeline";
 import { StudentAccountsManager } from "./StudentAccountsManager";
 import { StudentSummaryReport } from "../student-journey/StudentSummaryReport";
-import { describeBehavioralSignals, JOURNEY_STEPS, createStudentProfile } from "../../data/mockData";
+import {
+  describeBehavioralSignals,
+  JOURNEY_STEPS,
+  createStudentProfile,
+  journeyStepLabel,
+} from "../../data/mockData";
 import {
   SCHOOL_CLASSES,
   DEFAULT_CLASS_ID,
@@ -413,9 +417,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const sensitiveCount = aiMessages.filter((m) => m.nhayCam).length;
   const hasVisualPreviewMoves = Object.keys(visualPreviewSteps).length > 0;
   const summaryStudents = students.filter((s) => Boolean(s.summary));
-  const committedCount = students.filter((s) =>
-    Boolean(s.commitment.studentConfirmedAt)
-  ).length;
   const overdueCount = students.filter(isStudentOverdue).length;
   const attentionCount = students.filter(
     (s) => describeBehavioralSignals(s.signals).length > 0
@@ -431,26 +432,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     .filter(
       (s) => !normalizedQuery || s.fullName.toLowerCase().includes(normalizedQuery)
     );
-
-  const handleTeacherConfirmCommitment = (stu: Student) => {
-    const now = new Date().toLocaleString("vi-VN", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    onUpdateStudent(
-      (latest) => ({
-        ...latest,
-        commitment: {
-          ...latest.commitment,
-          teacherConfirmedAt: now,
-        },
-      }),
-      stu.id
-    );
-  };
 
   return (
     <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0F171E] text-[#1D242B] dark:text-[#EDF2F7] flex flex-col">
@@ -695,7 +676,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                         STEP_ACCENTS[openedStudent.currentStep].chip
                       }`}
                     >
-                      Bước {openedStudent.currentStep}
+                      Bước {journeyStepLabel(openedStudent.currentStep)}
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${
@@ -835,11 +816,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <section className="bg-white dark:bg-[#17222C] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold">
-                    Phiếu cam kết điện tử của {openedStudent.fullName}
+                    Phiếu đồng hành của {openedStudent.fullName}
                   </h3>
                   {openedStudent.commitment.studentConfirmedAt && (
                     <span className="px-2 py-0.5 rounded-full bg-[#EAF2D7] text-[11px] font-bold text-[#223A1E]">
-                      Đã hoàn thành cam kết
+                      Đã hoàn thành kế hoạch đồng hành
                     </span>
                   )}
                 </div>
@@ -862,13 +843,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     <div>
                       <p className="font-semibold">Học sinh:</p>
                       <p className="tabular-nums">
-                        {openedStudent.commitment.studentConfirmedAt || "Chưa xác nhận"}
+                        {openedStudent.commitment.studentConfirmedAt || "Chưa ghi nhận"}
                       </p>
                     </div>
                     <div>
                       <p className="font-semibold">Phụ huynh:</p>
                       <p className="tabular-nums">
-                        {openedStudent.commitment.parentConfirmedAt || "Chờ xác nhận"}
+                        {openedStudent.commitment.parentConfirmedAt || "Chưa ghi nhận"}
                       </p>
                     </div>
                     <div>
@@ -880,25 +861,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleTeacherConfirmCommitment(openedStudent)}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#E27396] hover:bg-[#EA9AB2] text-[#1D1519] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {openedStudent.commitment.teacherConfirmedAt
-                      ? "Cập nhật xác nhận của GVCN"
-                      : "Xác nhận phiếu cam kết (GVCN)"}
-                  </span>
-                </button>
             </section>
           </div>
         ) : (
           <>
             {activeTab === "class" && (
               <div className="space-y-6">
-                <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+                <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                   <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#17222C] p-4">
                     <span className="w-9 h-9 rounded-xl bg-[#B3DEE2]/45 text-[#133C42] dark:text-[#B3DEE2] flex items-center justify-center">
                       <Users className="w-4.5 h-4.5" />
@@ -911,21 +880,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {allStudents.length} em toàn khối
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#17222C] p-4">
-                    <span className="w-9 h-9 rounded-xl bg-[#EAF2D7] text-[#223A1E] flex items-center justify-center">
-                      <ClipboardCheck className="w-4.5 h-4.5" />
-                    </span>
-                    <p className="mt-3 text-2xl font-bold tabular-nums leading-none">
-                      {committedCount}
-                    </p>
-                    <p className="mt-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                      Đã kí phiếu cam kết
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {students.length - committedCount} em còn lại
                     </p>
                   </div>
 
@@ -1030,7 +984,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                   STEP_ACCENTS[item.student.currentStep].chip
                                 }`}
                               >
-                                {item.student.currentStep}
+                                {journeyStepLabel(item.student.currentStep)}
                               </span>
                             </div>
                             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
@@ -1228,7 +1182,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       </div>
                     )}
 
-                    {/* 5-Column Journey Map (THU - LỌC - THỬ - CHỐT - CAM KẾT) */}
+                    {/* 5-Column Journey Map (THU - LỌC - THỬ - CHỐT - ĐỒNG HÀNH) */}
                     <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
                       {JOURNEY_STEPS.map((col, colIndex) => {
                         const colStudents = filteredStudents.filter((s) => {
@@ -1497,7 +1451,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                         STEP_ACCENTS[stu.currentStep].chip
                                       }`}
                                     >
-                                      {stu.currentStep}
+                                      {journeyStepLabel(stu.currentStep)}
                                     </span>
                                   </td>
 
@@ -1778,7 +1732,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     STEP_ACCENTS[stu.currentStep].chip
                                   }`}
                                 >
-                                  {stu.currentStep}
+                                  {journeyStepLabel(stu.currentStep)}
                                 </span>
                               </div>
                             </div>

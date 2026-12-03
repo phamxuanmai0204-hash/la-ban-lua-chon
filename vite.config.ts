@@ -18,7 +18,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'La Bàn Lựa Chọn',
           short_name: 'La Bàn',
-          description: 'Hệ thống hỗ trợ ra quyết định hướng nghiệp cho học sinh lớp 9 qua 5 bước Thu – Lọc – Thử – Chốt – Cam kết.',
+          description: 'Hệ thống hỗ trợ ra quyết định hướng nghiệp cho học sinh lớp 9 qua 5 bước Thu – Lọc – Thử – Chốt – Đồng hành.',
           theme_color: '#FAFBFD',
           background_color: '#FAFBFD',
           display: 'standalone',

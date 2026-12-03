@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { journeyStepLabel } from "../../data/mockData";
 import {
   AuthError,
   createStudentAccount,
@@ -133,7 +134,7 @@ export const StudentAccountsManager: React.FC<
     }
     return {
       label: "Đang thực hiện",
-      detail: `Đang ở bước ${profile.currentStep}`,
+      detail: `Đang ở bước ${journeyStepLabel(profile.currentStep)}`,
       className: "bg-[#B3DEE2]/70 text-[#133C42]",
       icon: Loader2,
     };

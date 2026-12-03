@@ -22,7 +22,7 @@ const LEVEL_LABELS: Record<RubricCriterionKey, string> = {
   understandingPathways: "Hiểu các lộ trình",
   narrowingOptions: "Thu hẹp phương án",
   decidingOnTime: "Quyết định đúng hạn",
-  committingAndActing: "Cam kết & hành động",
+  committingAndActing: "Đồng hành & hành động",
 };
 
 function joinNonEmpty(items: (string | undefined | null)[], fallback: string): string {
@@ -54,7 +54,7 @@ function describeFluctuation(student: Student): string {
     parts.push("thêm phương án sau khi đã chốt");
   }
   if (signals.abandonedCommitStep) {
-    parts.push("từng dừng lại ở bước cam kết");
+    parts.push("từng dừng lại ở bước đồng hành");
   }
   if (signals.hesitancyPhrasesCount > 0) {
     parts.push(`${signals.hesitancyPhrasesCount} lần dùng từ ngữ do dự`);
@@ -435,7 +435,7 @@ export function buildStudentSummary(
             : "",
           confirmations,
         ],
-        "Chưa có kế hoạch cam kết."
+        "Chưa có kế hoạch đồng hành."
       ),
     },
     aiInteraction: joinNonEmpty(

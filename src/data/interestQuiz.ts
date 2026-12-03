@@ -731,7 +731,7 @@ export function buildFallbackInterestAnalysis(
         ? `Ba nhóm ${topNames.join(", ")} chỉ chênh nhau tối đa 1 điểm nên em đang ở vùng khám phá, chưa cần chốt vội một hướng.`
         : `Nhóm ${topNames[0]} đang nổi trội rõ hơn, nhưng đây vẫn là gợi ý để em thử chứ không phải quyết định thay em.`
     } Lưu ý nhỏ: kết quả trắc nghiệm chỉ phản ánh sở thích tại thời điểm này; em có thể thử ít nhất hai hoạt động thuộc các nhóm trên trong 2–4 tuần và ghi lại điều mình thấy hứng thú hoặc chán để tự điều chỉnh.`,
-    environment: `Em có thể thử tìm hiểu ${environments}. Cụ thể, hãy chọn một câu lạc bộ hoặc hoạt động thực hành gắn với nhóm ${topNames[0]}, một môn học/tổ hợp môn liên quan, và hỏi thầy cô về cách tham gia. Khi bước sang lộ trình 5 bước, dùng những gợi ý này để đặt câu hỏi ở bước THU, chọn tiêu chí ở bước LỌC, đăng kí hoạt động trải nghiệm ở bước THỬ, rồi đối chiếu với lựa chọn ở bước CHỐT và CAM KẾT.`,
+    environment: `Em có thể thử tìm hiểu ${environments}. Cụ thể, hãy chọn một câu lạc bộ hoặc hoạt động thực hành gắn với nhóm ${topNames[0]}, một môn học/tổ hợp môn liên quan, và hỏi thầy cô về cách tham gia. Khi bước sang lộ trình 5 bước, dùng những gợi ý này để đặt câu hỏi ở bước THU, chọn tiêu chí ở bước LỌC, đăng kí hoạt động trải nghiệm ở bước THỬ, rồi đối chiếu với lựa chọn ở bước CHỐT và ĐỒNG HÀNH.`,
     source: "fallback",
     generatedAt: new Date().toLocaleString("vi-VN", {
       year: "numeric",

@@ -225,7 +225,7 @@ function applyRemoteSnapshot(
       allowDelete: authoritative,
       useRevision: true,
       // Không bao giờ để một bản ghi cũ (chưa có kết quả trắc nghiệm, chưa xác
-      // nhận phiếu cam kết hoặc chưa có hồ sơ tổng hợp) ghi đè hồ sơ đã hoàn
+      // nhận Phiếu đồng hành hoặc chưa có hồ sơ tổng hợp) ghi đè hồ sơ đã hoàn
       // tất trên thiết bị này.
       keepLocal: (localItem, remoteItem) => {
         if (

@@ -25,8 +25,12 @@ export const JOURNEY_STEPS: { id: JourneyStep; label: string; shortDesc: string 
   { id: "LỌC", label: "LỌC", shortDesc: "Đặt tiêu chí đủ tốt của riêng em" },
   { id: "THỬ", label: "THỬ", shortDesc: "Trải nghiệm thực tế và ghi nhật ký" },
   { id: "CHỐT", label: "CHỐT", shortDesc: "Chọn phương án và viết lí do" },
-  { id: "CAM KẾT", label: "CAM KẾT", shortDesc: "Lập việc cần làm và kí xác nhận" },
+  { id: "CAM KẾT", label: "ĐỒNG HÀNH", shortDesc: "Lập kế hoạch và cùng thực hiện" },
 ];
+
+export function journeyStepLabel(step: JourneyStep): string {
+  return step === "CAM KẾT" ? "ĐỒNG HÀNH" : step;
+}
 
 export const QUALITATIVE_LEVELS: QualitativeLevel[] = [
   "Hạn chế",
@@ -135,7 +139,7 @@ export const RUBRIC_CRITERIA: RubricCriterionMeta[] = [
   },
   {
     key: "committingAndActing",
-    title: "5. Cam kết và hành động",
+    title: "5. Đồng hành và hành động",
     levels: {
       "Hạn chế": "Không có kế hoạch, dễ đổi ý.",
       "Đang hình thành": "Có dự định làm thử nhưng chưa sắp xếp thành việc cụ thể.",

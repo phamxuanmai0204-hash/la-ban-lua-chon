@@ -6,7 +6,11 @@ import {
   Paperclip,
   AlertCircle,
 } from "lucide-react";
-import { QUALITATIVE_LEVELS, RUBRIC_CRITERIA } from "../../data/mockData";
+import {
+  QUALITATIVE_LEVELS,
+  RUBRIC_CRITERIA,
+  journeyStepLabel,
+} from "../../data/mockData";
 import { exportQualitativeAssessmentCSV } from "../../services/export";
 import type {
   QualitativeLevel,
@@ -118,8 +122,8 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
     ...(student.commitment.chosenOption
       ? [
           {
-            label: "Phiếu cam kết",
-            text: `Phiếu cam kết chốt "${student.commitment.chosenOption}" (HS kí: ${student.commitment.studentConfirmedAt || "chưa"})`,
+            label: "Phiếu đồng hành",
+            text: `Phiếu đồng hành ghi nhận phương án "${student.commitment.chosenOption}" (HS: ${student.commitment.studentConfirmedAt || "chưa"})`,
           },
         ]
       : []),
@@ -218,7 +222,7 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
             >
               {students.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.fullName} · Bước {s.currentStep}
+                  {s.fullName} · Bước {journeyStepLabel(s.currentStep)}
                 </option>
               ))}
             </select>
@@ -558,7 +562,7 @@ export const RubricAssessment: React.FC<RubricAssessmentProps> = ({
                   student.id
                 );
               }}
-              placeholder="Ví dụ: Bài nhật ký tham quan xưởng, bảng lọc tự loại phương án, phiếu cam kết..."
+              placeholder="              Ví dụ: Bài nhật ký tham quan xưởng, bảng lọc tự loại phương án, Phiếu đồng hành..."
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#E27396]"
             />
           </div>

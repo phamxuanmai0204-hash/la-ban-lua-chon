@@ -1,6 +1,6 @@
 /**
  * Hoàn tất hồ sơ Trần Phước Thịnh và liên kết tài khoản phụ huynh trong Supabase:
- * - Đánh dấu CAM KẾT/phiếu cam kết điện tử đã xác nhận, hoàn tất 100% 5 bước.
+ * - Ghi nhận bước ĐỒNG HÀNH đã hoàn tất, hoàn tất 100% 5 bước.
  * - Bật chia sẻ hồ sơ với phụ huynh.
  * - Biên soạn sẵn Hồ sơ tổng hợp 6 phần + tóm tắt hành trình AI vào student.summary.
  * - Tạo/ghi đè mật khẩu tài khoản phụ huynh PHTranPhuocThinh / 280212 và liên kết con.
@@ -30,7 +30,7 @@ const PARENT_PASSWORD = "280212";
 const PARENT_FULL_NAME = "Phụ huynh Trần Phước Thịnh";
 
 const AI_JOURNEY_SUMMARY =
-  "Trần Phước Thịnh đang ở bước CAM KẾT và đã hoàn thành đủ 5 bước Thu – Lọc – Thử – Chốt – Cam kết. Ở phần soi chiếu bản thân, em tự nhận học khá ổn các môn văn hóa; bài trắc nghiệm 20 câu cho kết quả Holland CIA (Nghiệp vụ 4 điểm, Nghiên cứu 3, Nghệ thuật 3) và xu hướng MBTI ENFP, phù hợp với môi trường ngăn nắp, có quy trình rõ ràng nhưng vẫn cần không gian sáng tạo. Điều kiện thực tế của em là gần nhà, tài chính gia đình ổn định vừa phải, sức khỏe ổn định; tiêu chí lọc là “gần nhà” và “vừa sức học”. Em đã trải nghiệm và cảm thấy hào hứng, sau đó chốt Trường THPT Phan Châu Trinh với hạn 19/11/2026, kèm thư gửi chính mình, phương án dự phòng khi áp lực ôn thi và 4 việc ngắn hạn trước 15/12/2026. Phiếu cam kết đã được em xác nhận điện tử; giáo viên và phụ huynh nên đồng hành bằng cách nhắc nhẹ nhịp học, giữ sức khỏe và theo dõi tiến độ các việc đã đặt.";
+  "Trần Phước Thịnh đang ở bước ĐỒNG HÀNH và đã hoàn thành đủ 5 bước Thu – Lọc – Thử – Chốt – Đồng hành. Ở phần soi chiếu bản thân, em tự nhận học khá ổn các môn văn hóa; bài trắc nghiệm 20 câu cho kết quả Holland CIA (Nghiệp vụ 4 điểm, Nghiên cứu 3, Nghệ thuật 3) và xu hướng MBTI ENFP, phù hợp với môi trường ngăn nắp, có quy trình rõ ràng nhưng vẫn cần không gian sáng tạo. Điều kiện thực tế của em là gần nhà, tài chính gia đình ổn định vừa phải, sức khỏe ổn định; tiêu chí lọc là “gần nhà” và “vừa sức học”. Em đã trải nghiệm và cảm thấy hào hứng, sau đó chốt Trường THPT Phan Châu Trinh với hạn 19/11/2026, kèm thư gửi chính mình, phương án dự phòng khi áp lực ôn thi và 4 việc ngắn hạn trước 15/12/2026. Phiếu đồng hành đã được em ghi nhận điện tử; giáo viên và phụ huynh nên đồng hành bằng cách nhắc nhẹ nhịp học, giữ sức khỏe và theo dõi tiến độ các việc đã đặt.";
 
 interface AccountRow {
   id: string;

@@ -69,7 +69,7 @@ export const ProjectIntro: React.FC<ProjectIntroProps> = ({ onBack }) => {
             NGHIÊN CỨU HIỆN TƯỢNG TÂM LÍ FOBO VÀ GIẢI PHÁP PHÁT TRIỂN NĂNG LỰC RA QUYẾT ĐỊNH TRONG ĐỊNH HƯỚNG HỌC TẬP, NGHỀ NGHIỆP CHO HỌC SINH LỚP 9.
           </h1>
           <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Nhiều học sinh lớp 9 đứng trước ngưỡng cửa sau THCS thường rơi vào trạng thái do dự kéo dài, ngại cam kết với một phương án đã phù hợp vì luôn nghĩ còn lựa chọn khác tốt hơn (FOBO – Fear Of Better Options). Dự án hướng tới việc trang bị cho các em một khung ra quyết định rõ ràng thay vì chỉ cung cấp thêm thông tin rời rạc.
+            Nhiều học sinh lớp 9 đứng trước ngưỡng cửa sau THCS thường rơi vào trạng thái do dự kéo dài, khó đồng hành cùng một phương án đã phù hợp vì luôn nghĩ còn lựa chọn khác tốt hơn (FOBO – Fear Of Better Options). Dự án hướng tới việc trang bị cho các em một khung ra quyết định rõ ràng thay vì chỉ cung cấp thêm thông tin rời rạc.
           </p>
           <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
             Đối tượng nghiên cứu là <strong>tất cả học sinh lớp 9 đang gặp hiện tượng tâm lí FOBO</strong>, không chỉ những em học lực chưa tốt đã được định hướng học nghề. Dự án đặc biệt quan tâm tới nhóm học sinh học lực ổn hoặc khá nhưng liên tục thay đổi nguyện vọng giữa các trường THPT công lập, luôn cảm thấy “còn trường khác tốt hơn” và vì thế khó chốt một lựa chọn.
@@ -145,8 +145,8 @@ export const ProjectIntro: React.FC<ProjectIntroProps> = ({ onBack }) => {
                 detail: "Tự đặt hạn chốt và viết lí do lựa chọn bằng ngôn từ của chính bạn.",
               },
               {
-                name: "5. CAM KẾT",
-                detail: "Lập danh sách việc cần làm và kí xác nhận đồng hành ba bên.",
+                name: "5. ĐỒNG HÀNH",
+                detail: "Lập danh sách việc cần làm và cùng thực hiện kế hoạch.",
               },
             ].map((step) => (
               <div

@@ -1,6 +1,10 @@
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
-import { QUALITATIVE_LEVELS, RUBRIC_CRITERIA } from "../data/mockData";
+import {
+  QUALITATIVE_LEVELS,
+  RUBRIC_CRITERIA,
+  journeyStepLabel,
+} from "../data/mockData";
 import { migrateAppState } from "./storage";
 import type {
   AIMessage,
@@ -54,8 +58,8 @@ export function buildQualitativeAssessmentCSVData(students: Student[]): string {
     "Sau_Thu_hep_lua_chon",
     "Truoc_Chot_quyet_dinh",
     "Sau_Chot_quyet_dinh",
-    "Truoc_Cam_ket_hanh_dong",
-    "Sau_Cam_ket_hanh_dong",
+    "Truoc_Dong_hanh_va_hanh_dong",
+    "Sau_Dong_hanh_va_hanh_dong",
     "Ghi_chu_sau_tac_dong",
     "Minh_chung_tong_hop",
     "Minh_chung_tung_tieu_chi",
@@ -68,7 +72,7 @@ export function buildQualitativeAssessmentCSVData(students: Student[]): string {
     ).join(" | ");
     return [
       s.fullName,
-      s.currentStep,
+      journeyStepLabel(s.currentStep),
       s.assessment.before.understandingSelf,
       s.assessment.after.understandingSelf,
       s.assessment.before.understandingPathways,
@@ -267,7 +271,7 @@ export async function generateResearchSummaryPDFBytes(
   ctx.font = '400 19px "Be Vietnam Pro", system-ui, sans-serif';
   y = drawWrappedCanvasText(
     ctx,
-    `• Cả lớp: ${state.students.length} học sinh (${committedAll} em đã xác nhận cam kết, ${parentSigned} phụ huynh đã kí đồng hành).`,
+    `• Cả lớp: ${state.students.length} học sinh (${committedAll} em đã hoàn thành kế hoạch đồng hành, ${parentSigned} phụ huynh đã ghi nhận đồng hành).`,
     72,
     y,
     1100,
@@ -278,7 +282,7 @@ export async function generateResearchSummaryPDFBytes(
   const stepSummary = (["THU", "LỌC", "THỬ", "CHỐT", "CAM KẾT"] as const)
     .map(
       (st) =>
-        `${st}: ${state.students.filter((s) => s.currentStep === st).length} HS`
+        `${journeyStepLabel(st)}: ${state.students.filter((s) => s.currentStep === st).length} HS`
     )
     .join("   |   ");
   y = drawWrappedCanvasText(

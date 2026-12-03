@@ -6,7 +6,6 @@ import {
   FileCheck2,
   Plus,
   RefreshCw,
-  AlertCircle,
   Mail,
   ShieldAlert,
   Printer,
@@ -25,8 +24,6 @@ interface CommitFormProps {
   student: Student;
   onUpdateStudent: StudentUpdateHandler;
   onTriggerAIChangeCheck: (newChoice: string) => Promise<void>;
-  onRecognitionMessage: (msg: string) => void;
-  onStepCompleted: (step: JourneyStep, message: string) => void;
   focusSection?: "choice" | "plan" | "sheet";
 }
 
@@ -40,8 +37,6 @@ export const CommitForm: React.FC<CommitFormProps> = ({
   student,
   onUpdateStudent,
   onTriggerAIChangeCheck,
-  onRecognitionMessage,
-  onStepCompleted,
   focusSection,
 }) => {
   const { commitment } = student;
@@ -50,7 +45,6 @@ export const CommitForm: React.FC<CommitFormProps> = ({
   const [showChangePrompt, setShowChangePrompt] = useState(false);
   const [pendingNewChoice, setPendingNewChoice] = useState("");
   const [optionDraft, setOptionDraft] = useState(commitment.chosenOption);
-  const [validationError, setValidationError] = useState<string | null>(null);
 
   // Ô nhập tên phương án giữ bản nháp riêng để từng phím gõ không bị làn đồng
   // bộ nền/ghi đè state chen ngang làm mất chữ.
@@ -223,61 +217,6 @@ export const CommitForm: React.FC<CommitFormProps> = ({
         },
       }),
       student.id
-    );
-  };
-
-  const handleStudentConfirmSlip = () => {
-    const chosenOption = optionDraft.trim() || commitment.chosenOption.trim();
-    if (!chosenOption) {
-      setValidationError("Em hãy chọn một phương án trước khi xác nhận nhé.");
-      return;
-    }
-    if (!(commitment.reasonInOwnWords ?? "").trim()) {
-      setValidationError(
-        "Em hãy viết lá thư gửi chính mình nêu lí do lựa chọn ở mục 1 trước khi kí cam kết nhé."
-      );
-      return;
-    }
-    setValidationError(null);
-    const now = new Date().toLocaleString("vi-VN", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
-    // Ghi nhận xác nhận điện tử, đánh dấu hoàn tất CHỐT + CAM KẾT và mở chia sẻ
-    // hồ sơ tổng hợp cho giáo viên/phụ huynh ngay trong cùng một lần cập nhật.
-    onUpdateStudent(
-      (latest) => {
-        const completedSet = new Set<JourneyStep>(latest.completedSteps ?? []);
-        completedSet.add("CHỐT");
-        completedSet.add("CAM KẾT");
-        return {
-          ...latest,
-          currentStep: "CAM KẾT",
-          shareWithParent: true,
-          completedSteps: Array.from(completedSet),
-          consideredOptions: latest.consideredOptions.map((o) =>
-            o.title === chosenOption ? { ...o, status: "Đã chọn" } : o
-          ),
-          commitment: {
-            ...latest.commitment,
-            chosenOption,
-            studentConfirmedAt: now,
-          },
-        };
-      },
-      student.id
-    );
-
-    onStepCompleted(
-      "CAM KẾT",
-      "Em đã xác nhận phiếu cam kết điện tử và hoàn tất cả 5 bước của hành trình."
-    );
-    onRecognitionMessage(
-      "Em đã tự viết được lá thư cho chính mình và kí xác nhận lựa chọn — đây là bước tiến rất vững vàng."
     );
   };
 
@@ -554,7 +493,7 @@ export const CommitForm: React.FC<CommitFormProps> = ({
           >
             <ShieldAlert className="w-4 h-4" />
             <span>
-              Thử nghĩ trước (Chuẩn bị tâm thế cho cam kết bền vững)
+              Thử nghĩ trước (Chuẩn bị tâm thế để đồng hành bền vững)
             </span>
           </label>
           <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
@@ -687,10 +626,10 @@ export const CommitForm: React.FC<CommitFormProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold">
-                3. Phiếu cam kết điện tử &amp; Bản in A4
+                3. Phiếu đồng hành điện tử &amp; Bản in A4
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Lưu lại lựa chọn chung và có thể in khổ A4 để ba bên cùng kí tay.
+                Lưu lại lựa chọn chung và có thể in khổ A4 để ba bên cùng theo dõi.
               </p>
             </div>
           </div>
@@ -701,7 +640,7 @@ export const CommitForm: React.FC<CommitFormProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#FAFBFD] dark:bg-[#0F171E] hover:border-[#E27396] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>In phiếu cam kết (A4)</span>
+            <span>In Phiếu đồng hành (A4)</span>
           </button>
         </div>
 
@@ -715,7 +654,7 @@ export const CommitForm: React.FC<CommitFormProps> = ({
               LA BÀN LỰA CHỌN · HÀNH TRÌNH ĐỊNH HƯỚNG SAU THCS
             </p>
             <h3 className="text-lg sm:text-xl font-bold">
-              PHIẾU CAM KẾT LỰA CHỌN &amp; ĐỒNG HÀNH BA BÊN
+              PHIẾU ĐỒNG HÀNH LỰA CHỌN BA BÊN
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               Hạn chốt dự kiến:{" "}
@@ -784,70 +723,8 @@ export const CommitForm: React.FC<CommitFormProps> = ({
             </ul>
           </div>
 
-          {/* Signatures block formatted nicely for both screen and A4 hand-signing */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-4 pt-4 border-t border-slate-200 dark:border-slate-700">
-            <div className="p-3.5 rounded-lg bg-white dark:bg-[#17222C] border border-slate-200/80 dark:border-slate-800 text-center space-y-2">
-              <p className="text-xs font-bold">HỌC SINH</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                (Kí và ghi rõ họ tên khi in)
-              </p>
-              <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700" />
-              <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-                {commitment.studentConfirmedAt
-                  ? `Đã xác nhận điện tử · ${commitment.studentConfirmedAt}`
-                  : "Chưa xác nhận điện tử"}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-lg bg-white dark:bg-[#17222C] border border-slate-200/80 dark:border-slate-800 text-center space-y-2">
-              <p className="text-xs font-bold">PHỤ HUYNH ĐỒNG HÀNH</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                (Kí và ghi rõ họ tên khi in)
-              </p>
-              <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700" />
-              <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-                {commitment.parentConfirmedAt || "Chờ phụ huynh xác nhận"}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-lg bg-white dark:bg-[#17222C] border border-slate-200/80 dark:border-slate-800 text-center space-y-2">
-              <p className="text-xs font-bold">GIÁO VIÊN CHỦ NHIỆM</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                (Kí và ghi rõ họ tên khi in)
-              </p>
-              <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700" />
-              <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-                {commitment.teacherConfirmedAt || "Chờ thầy/cô xác nhận"}
-              </p>
-            </div>
-          </div>
         </div>
 
-        {validationError && (
-          <div className="no-print p-3.5 rounded-xl bg-[#EFCFE3]/50 dark:bg-[#E27396]/20 border border-[#E27396] text-sm text-[#4A1A2C] dark:text-[#EFCFE3] flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{validationError}</span>
-          </div>
-        )}
-
-        <div className="no-print flex flex-wrap justify-end gap-3">
-          <button
-            type="button"
-            onClick={handlePrintA4}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Xuất / In bản A4 để kí tay</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleStudentConfirmSlip}
-            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#E27396] hover:bg-[#EA9AB2] text-[#1D1519] text-sm font-semibold cursor-pointer transition-colors"
-          >
-            {commitment.studentConfirmedAt
-              ? "Cập nhật xác nhận của em"
-              : "Em xác nhận phiếu cam kết"}
-          </button>
-        </div>
       </section>
     </div>
   );

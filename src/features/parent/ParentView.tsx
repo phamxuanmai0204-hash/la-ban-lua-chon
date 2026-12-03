@@ -4,7 +4,6 @@ import {
   BookOpen,
   Calendar,
   FileCheck2,
-  CheckCircle2,
   Sun,
   Moon,
   MessageSquareHeart,
@@ -25,6 +24,7 @@ import { CompassLogo } from "../../components/CompassLogo";
 import { AccountMenu } from "../../components/AccountMenu";
 import { StudentSummaryReport } from "../student-journey/StudentSummaryReport";
 import { sanitizeInterestQuiz } from "../../data/interestQuiz";
+import { journeyStepLabel } from "../../data/mockData";
 import { MAX_CHILDREN_PER_PARENT, type SchoolRoster } from "../../data/schoolClasses";
 import type {
   AppSettings,
@@ -105,9 +105,9 @@ const STEP_VERBAL_DESC: Record<
       "Con đang tổng hợp trải nghiệm để chọn một hướng đi phù hợp nhất và tự viết lí do lựa chọn bằng chính lời của mình.",
   },
   "CAM KẾT": {
-    title: "Bước 5 – CAM KẾT (Lên kế hoạch hành động)",
+    title: "Bước 5 – ĐỒNG HÀNH (Cùng thực hiện kế hoạch)",
     meaning:
-      "Con đã chốt lựa chọn, lập danh sách các việc cần làm trong thời gian tới và chờ bố mẹ, thầy cô cùng xác nhận đồng hành.",
+      "Con đã chốt lựa chọn, lập danh sách các việc cần làm trong thời gian tới và cùng bố mẹ, thầy cô đồng hành.",
   },
 };
 
@@ -160,14 +160,13 @@ const PARENT_TABS: {
   { id: "conversation", label: "Gợi ý trò chuyện", shortLabel: "Trò chuyện", icon: MessageSquareHeart },
   { id: "articles", label: "Bài đọc dành cho phụ huynh", shortLabel: "Bài đọc", icon: BookOpen },
   { id: "meetings", label: "Lịch họp ba bên", shortLabel: "Họp ba bên", icon: Calendar },
-  { id: "commitment", label: "Phiếu cam kết", shortLabel: "Phiếu cam kết", icon: FileCheck2 },
+  { id: "commitment", label: "Phiếu đồng hành", shortLabel: "Phiếu đồng hành", icon: FileCheck2 },
 ];
 
 export const ParentView: React.FC<ParentViewProps> = ({
   student,
   meetings,
   settings,
-  onUpdateStudent,
   onUpdateMeeting,
   onOpenHowAIWorks,
   onToggleDarkMode,
@@ -238,26 +237,6 @@ export const ParentView: React.FC<ParentViewProps> = ({
   const childMeetings = meetings.filter((m) => m.studentId === student.id);
   const stepInfo = STEP_VERBAL_DESC[student.currentStep];
   const openQuestions = STEP_CONVERSATION_PROMPTS[student.currentStep];
-
-  const handleParentConfirmSlip = () => {
-    const now = new Date().toLocaleString("vi-VN", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    onUpdateStudent(
-      (latest) => ({
-        ...latest,
-        commitment: {
-          ...latest.commitment,
-          parentConfirmedAt: now,
-        },
-      }),
-      student.id
-    );
-  };
 
   return (
     <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0F171E] text-[#1D242B] dark:text-[#EDF2F7] flex flex-col">
@@ -422,17 +401,17 @@ export const ParentView: React.FC<ParentViewProps> = ({
             </div>
             <div className="p-3.5 rounded-xl bg-[#FAFBFD] dark:bg-[#0F171E] border border-slate-200/80 dark:border-slate-800">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Trạng thái phiếu cam kết
+                Trạng thái Phiếu đồng hành
               </p>
               <p className="font-semibold mt-1">
                 {!student.shareWithParent
                   ? "Chờ con bật chia sẻ hồ sơ"
                   : student.commitment.studentConfirmedAt
                   ? student.commitment.parentConfirmedAt
-                    ? `Đã hoàn thành cam kết · Phụ huynh xác nhận lúc ${student.commitment.parentConfirmedAt}`
-                    : `Đã hoàn thành cam kết · Con xác nhận lúc ${student.commitment.studentConfirmedAt}`
+                    ? `Đã hoàn thành kế hoạch đồng hành · Phụ huynh cùng con từ ${student.commitment.parentConfirmedAt}`
+                    : `Đã hoàn thành kế hoạch đồng hành · Con bắt đầu từ ${student.commitment.studentConfirmedAt}`
                   : student.commitment.chosenOption
-                  ? "Con đã chốt phương án, chờ xác nhận phiếu cam kết"
+                  ? "Con đã chốt phương án, Phiếu đồng hành đã sẵn sàng"
                   : "Con đang ở các bước tìm hiểu trước khi chốt"}
               </p>
             </div>
@@ -480,9 +459,9 @@ export const ParentView: React.FC<ParentViewProps> = ({
                   Hồ sơ tổng hợp chưa sẵn sàng
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto leading-relaxed">
-                  Con đang ở bước {student.currentStep}. Hồ sơ tổng hợp sẽ được
+                  Con đang ở bước {journeyStepLabel(student.currentStep)}. Hồ sơ tổng hợp sẽ được
                   hệ thống biên soạn và gửi tới bố mẹ ngay khi con hoàn thành đủ
-                  5 bước Thu – Lọc – Thử – Chốt – Cam kết.
+                  5 bước Thu – Lọc – Thử – Chốt – Đồng hành.
                 </p>
               </div>
             )}
@@ -500,7 +479,7 @@ export const ParentView: React.FC<ParentViewProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold">
-                Gợi ý trò chuyện với con (theo bước {student.currentStep})
+                Gợi ý trò chuyện với con (theo bước {journeyStepLabel(student.currentStep)})
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                 3 câu hỏi mở giúp bố mẹ lắng nghe suy nghĩ thật của con mà không tạo áp lực hay áp đặt lựa chọn.
@@ -548,7 +527,7 @@ export const ParentView: React.FC<ParentViewProps> = ({
                   Con đã bật chia sẻ hồ sơ cùng bố mẹ
                 </p>
                 <h2 className="text-xl font-bold mt-0.5">
-                  Hồ sơ tự soi chiếu của {student.fullName} · Bước {student.currentStep}
+                  Hồ sơ tự soi chiếu của {student.fullName} · Bước {journeyStepLabel(student.currentStep)}
                 </h2>
               </div>
 
@@ -1029,17 +1008,17 @@ export const ParentView: React.FC<ParentViewProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold">
-                Xác nhận Phiếu cam kết cùng con
+                Phiếu đồng hành cùng con
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Bố mẹ xem lựa chọn của con và bấm xác nhận đồng hành.
+                Bố mẹ xem lựa chọn và kế hoạch để cùng đồng hành với con.
               </p>
             </div>
           </div>
 
           {!student.shareWithParent ? (
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Khi con bật chia sẻ hồ sơ và hoàn thành bước Chốt, nội dung phiếu cam kết sẽ hiển thị tại đây để bố mẹ xác nhận.
+              Khi con bật chia sẻ hồ sơ và hoàn thành bước Chốt, Phiếu đồng hành sẽ hiển thị tại đây để bố mẹ cùng theo dõi.
             </p>
           ) : (
             <div className="space-y-4">
@@ -1058,30 +1037,17 @@ export const ParentView: React.FC<ParentViewProps> = ({
                 </p>
                 <div className="flex flex-wrap gap-6 pt-2 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-200 dark:border-slate-800">
                   <span>
-                    Học sinh: {student.commitment.studentConfirmedAt || "Chưa xác nhận"}
+                    Học sinh: {student.commitment.studentConfirmedAt || "Chưa ghi nhận"}
                   </span>
                   <span>
-                    Phụ huynh: {student.commitment.parentConfirmedAt || "Chưa xác nhận"}
+                    Phụ huynh: {student.commitment.parentConfirmedAt || "Chưa ghi nhận"}
                   </span>
                   <span>
-                    Giáo viên: {student.commitment.teacherConfirmedAt || "Chờ xác nhận"}
+                    Giáo viên: {student.commitment.teacherConfirmedAt || "Chưa ghi nhận"}
                   </span>
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={!student.commitment.chosenOption}
-                onClick={handleParentConfirmSlip}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#E27396] hover:bg-[#EA9AB2] disabled:opacity-50 text-[#1D1519] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>
-                  {student.commitment.parentConfirmedAt
-                    ? "Đã xác nhận đồng hành cùng con"
-                    : "Phụ huynh xác nhận phiếu cam kết"}
-                </span>
-              </button>
             </div>
           )}
         </section>

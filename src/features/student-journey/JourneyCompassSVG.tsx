@@ -1,5 +1,5 @@
 import React from "react";
-import { JOURNEY_STEPS } from "../../data/mockData";
+import { JOURNEY_STEPS, journeyStepLabel } from "../../data/mockData";
 import type { JourneyStep } from "../../types";
 
 interface JourneyCompassSVGProps {
@@ -79,7 +79,7 @@ export const JourneyCompassSVG: React.FC<JourneyCompassSVGProps> = ({
         viewBox="0 0 360 360"
         className="w-full max-w-[320px] sm:max-w-[350px] h-auto select-none"
         role="img"
-        aria-label={`La bàn hành trình 5 bước. Em đang ở bước ${currentStep}.`}
+        aria-label={`La bàn hành trình 5 bước. Em đang ở bước ${journeyStepLabel(currentStep)}.`}
       >
         {/* Outer subtle degree ring */}
         <circle
@@ -250,7 +250,7 @@ export const JourneyCompassSVG: React.FC<JourneyCompassSVGProps> = ({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-[#EFCFE3] border border-[#D95B86] inline-block" />
-          <span>Kim đang chỉ ({currentStep})</span>
+          <span>Kim đang chỉ ({journeyStepLabel(currentStep)})</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-[#F4F7FA] dark:bg-[#111B24] border border-slate-300 dark:border-slate-700 inline-block" />
